@@ -45,11 +45,16 @@ func _physics_process(delta: float) -> void:
 		if message_time <= 0.0:
 			_update_hud()
 	if is_instance_valid(camera) and is_instance_valid(player) and is_instance_valid(ball):
-		# Broadcast-style sideline camera: elevated, looking across the pitch,
-		# never attached behind the controlled footballer.
-		var focus := Vector3(0.0, 0.0, 0.0)
-		var camera_position := focus + Vector3(112.0, 88.0, 0.0)
-		camera.position = camera.position.lerp(camera_position, delta * 1.2)
+		# Elevated sideline broadcast camera, gently following play while
+		# keeping the full pitch inside the frame.
+		var focus := Vector3(
+			clampf((player.global_position.x + ball.global_position.x) * 0.18, -7.0, 7.0),
+			0.0,
+			clampf((player.global_position.z + ball.global_position.z) * 0.12, -10.0, 10.0)
+		)
+		var camera_position := focus + Vector3(78.0, 72.0, 0.0)
+		camera.position = camera.position.lerp(camera_position, delta * 1.5)
+		camera.fov = 65.0
 		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
