@@ -85,6 +85,13 @@ jobs:
           screen/immersive_mode=true
           EOF
 
+      - name: Install Android SDK build tools
+        run: |
+          set -eu
+          yes | sdkmanager --sdk_root=/usr/lib/android-sdk --licenses
+          sdkmanager --sdk_root=/usr/lib/android-sdk "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+          test -x /usr/lib/android-sdk/build-tools/33.0.2/aapt
+
       - name: Configure Godot Android SDK paths
         run: |
           set -eu
