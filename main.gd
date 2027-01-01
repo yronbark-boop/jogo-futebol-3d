@@ -117,12 +117,22 @@ func _build_field() -> void:
 	_box(self, Vector3(0.12, 0.025, 5.5), Vector3(8, 0.01, -FIELD_Z / 2.0 + 2.75), white)
 	_box(self, Vector3(0.12, 0.025, 5.5), Vector3(-8, 0.01, FIELD_Z / 2.0 - 2.75), white)
 	_box(self, Vector3(0.12, 0.025, 5.5), Vector3(8, 0.01, FIELD_Z / 2.0 - 2.75), white)
+	var spot := MeshInstance3D.new()
+	var spot_mesh := CylinderMesh.new()
+	spot_mesh.top_radius = 0.12
+	spot_mesh.bottom_radius = 0.12
+	spot_mesh.height = 0.02
+	spot.mesh = spot_mesh
+	spot.position = Vector3(0, 0.025, 0)
+	spot.material_override = _mat(white)
+	add_child(spot)
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 4.0
 	torus.outer_radius = 4.08
 	ring.mesh = torus
 	ring.position = Vector3(0, 0.03, 0)
+	ring.rotation.x = PI / 2.0
 	ring.material_override = _mat(white)
 	add_child(ring)
 
@@ -172,6 +182,7 @@ func _build_stadium() -> void:
 		var x := -FIELD_X * 0.5 + i * FIELD_X / 11.0
 		_box(self, Vector3(1.8, 0.65, 0.12), Vector3(x, 0.45, -FIELD_Z * 0.5 - 0.45), ad_colors[i % ad_colors.size()])
 		_box(self, Vector3(1.8, 0.65, 0.12), Vector3(x, 0.45, FIELD_Z * 0.5 + 0.45), ad_colors[(i + 1) % ad_colors.size()])
+	_build_crowd()
 
 func _build_goals() -> void:
 	for z_side: float in [-1.0, 1.0]:
@@ -196,40 +207,157 @@ func _build_goals() -> void:
 		add_child(goal_area)
 
 func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> void:
+	# Layered low-poly footballer: torso, jersey trim, shorts, socks, boots and face.
+	var body_mat := _mat(shirt, 0.62)
+	var shorts_mat := _mat(shorts, 0.72)
+	var skin_mat := _mat(skin, 0.78)
+	var dark_mat := _mat(Color(0.035, 0.045, 0.055), 0.7)
+	var white_mat := _mat(Color(0.94, 0.94, 0.88), 0.65)
 	var torso := MeshInstance3D.new()
 	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.43
-	torso_mesh.height = 1.35
+	torso_mesh.radius = 0.39
+	torso_mesh.height = 1.25
 	torso.mesh = torso_mesh
-	torso.position = Vector3(0, 1.25, 0)
-	torso.material_override = _mat(shirt)
+	torso.position = Vector3(0, 1.36, 0)
+	torso.material_override = body_mat
 	parent.add_child(torso)
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.27
-	head.mesh = head_mesh
-	head.position = Vector3(0, 2.12, 0)
-	head.material_override = _mat(skin)
-	parent.add_child(head)
+	# Collar and two jersey bands.
+	var collar := MeshInstance3D.new()
+	var collar_mesh := TorusMesh.new()
+	collar_mesh.inner_radius = 0.19
+	collar_mesh.outer_radius = 0.25
+	collar.mesh = collar_mesh
+	collar.position = Vector3(0, 1.91, 0)
+	collar.rotation.x = PI / 2.0
+	collar.material_override = white_mat
+	parent.add_child(collar)
 	for side_sign in [-1.0, 1.0]:
+		var sleeve := MeshInstance3D.new()
+		var sleeve_mesh := CapsuleMesh.new()
+		sleeve_mesh.radius = 0.17
+		sleeve_mesh.height = 0.48
+		sleeve.mesh = sleeve_mesh
+		sleeve.position = Vector3(side_sign * 0.43, 1.67, 0)
+		sleeve.rotation.z = side_sign * -0.95
+		sleeve.material_override = body_mat
+		parent.add_child(sleeve)
 		var arm := MeshInstance3D.new()
 		var arm_mesh := CapsuleMesh.new()
-		arm_mesh.radius = 0.13
-		arm_mesh.height = 0.85
+		arm_mesh.radius = 0.115
+		arm_mesh.height = 0.72
 		arm.mesh = arm_mesh
-		arm.position = Vector3(side_sign * 0.48, 1.3, 0)
-		arm.rotation.z = side_sign * -0.18
-		arm.material_override = _mat(shirt)
+		arm.position = Vector3(side_sign * 0.59, 1.18, 0.01)
+		arm.rotation.z = side_sign * -0.12
+		arm.material_override = skin_mat
 		parent.add_child(arm)
+		var hand := MeshInstance3D.new()
+		var hand_mesh := SphereMesh.new()
+		hand_mesh.radius = 0.13
+		hand.mesh = hand_mesh
+		hand.position = Vector3(side_sign * 0.62, 0.78, 0.02)
+		hand.material_override = skin_mat
+		parent.add_child(hand)
 		var leg := MeshInstance3D.new()
 		var leg_mesh := CapsuleMesh.new()
-		leg_mesh.radius = 0.16
-		leg_mesh.height = 0.85
+		leg_mesh.radius = 0.19
+		leg_mesh.height = 0.62
 		leg.mesh = leg_mesh
-		leg.position = Vector3(side_sign * 0.2, 0.48, 0)
-		leg.material_override = _mat(shorts)
+		leg.position = Vector3(side_sign * 0.2, 0.65, 0)
+		leg.material_override = shorts_mat
 		parent.add_child(leg)
+		var sock := MeshInstance3D.new()
+		var sock_mesh := CapsuleMesh.new()
+		sock_mesh.radius = 0.135
+		sock_mesh.height = 0.55
+		sock.mesh = sock_mesh
+		sock.position = Vector3(side_sign * 0.2, 0.25, 0)
+		sock.material_override = white_mat
+		parent.add_child(sock)
+		var boot := MeshInstance3D.new()
+		var boot_mesh := BoxMesh.new()
+		boot_mesh.size = Vector3(0.29, 0.16, 0.48)
+		boot.mesh = boot_mesh
+		boot.position = Vector3(side_sign * 0.2, 0.075, 0.13)
+		boot.material_override = dark_mat
+		parent.add_child(boot)
+	var neck := MeshInstance3D.new()
+	var neck_mesh := CylinderMesh.new()
+	neck_mesh.top_radius = 0.14
+	neck_mesh.bottom_radius = 0.16
+	neck_mesh.height = 0.2
+	neck.mesh = neck_mesh
+	neck.position = Vector3(0, 2.0, 0)
+	neck.material_override = skin_mat
+	parent.add_child(neck)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.28
+	head_mesh.height = 0.58
+	head.mesh = head_mesh
+	head.position = Vector3(0, 2.27, 0)
+	head.material_override = skin_mat
+	parent.add_child(head)
+	var hair := MeshInstance3D.new()
+	var hair_mesh := SphereMesh.new()
+	hair_mesh.radius = 0.285
+	hair_mesh.height = 0.25
+	hair.mesh = hair_mesh
+	hair.position = Vector3(0, 2.43, -0.015)
+	hair.material_override = dark_mat
+	parent.add_child(hair)
+	for eye_x in [-0.095, 0.095]:
+		var eye := MeshInstance3D.new()
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.027
+		eye.mesh = eye_mesh
+		eye.position = Vector3(eye_x, 2.29, 0.255)
+		eye.material_override = dark_mat
+		parent.add_child(eye)
+	# A visible shirt number on the player's back.
+	var number := Label3D.new()
+	number.text = "10"
+	number.font_size = 64
+	number.pixel_size = 0.004
+	number.position = Vector3(0, 1.43, -0.39)
+	number.rotation.y = PI
+	number.modulate = Color(1, 1, 1)
+	parent.add_child(number)
 
+func _build_crowd() -> void:
+	# Instanced crowd silhouettes add stadium scale without hundreds of separate nodes.
+	var crowd_mesh := CapsuleMesh.new()
+	crowd_mesh.radius = 0.14
+	crowd_mesh.height = 0.58
+	var crowd_mat := StandardMaterial3D.new()
+	crowd_mat.vertex_color_use_as_albedo = true
+	crowd_mat.roughness = 0.9
+	crowd_mesh.material = crowd_mat
+	var positions: Array[Vector3] = []
+	var colors: Array[Color] = []
+	var palette := [Color(0.8, 0.12, 0.1), Color(0.92, 0.9, 0.78), Color(0.08, 0.22, 0.55), Color(0.12, 0.48, 0.3), Color(0.12, 0.13, 0.16), Color(0.85, 0.55, 0.12)]
+	for side in [-1.0, 1.0]:
+		for tier in range(5):
+			for seat in range(40):
+				var z := -FIELD_Z * 0.5 - 3.0 + seat * (FIELD_Z + 6.0) / 39.0
+				positions.append(Vector3(side * (FIELD_X * 0.5 + 1.8 + tier * 0.42) - side * 0.38, 1.0 + tier * 0.72, z))
+				colors.append(palette[randi() % palette.size()])
+	for end in [-1.0, 1.0]:
+		for tier in range(4):
+			for seat in range(28):
+				var x := -FIELD_X * 0.5 - 3.0 + seat * (FIELD_X + 6.0) / 27.0
+				positions.append(Vector3(x, 1.0 + tier * 0.72, end * (FIELD_Z * 0.5 + 2.0 + tier * 0.55) - end * 0.38))
+				colors.append(palette[randi() % palette.size()])
+	var crowd := MultiMesh.new()
+	crowd.transform_format = MultiMesh.TRANSFORM_3D
+	crowd.use_colors = true
+	crowd.mesh = crowd_mesh
+	crowd.instance_count = positions.size()
+	for i in range(positions.size()):
+		crowd.set_instance_transform(i, Transform3D(Basis.IDENTITY, positions[i]))
+		crowd.set_instance_color(i, colors[i])
+	var crowd_instance := MultiMeshInstance3D.new()
+	crowd_instance.multimesh = crowd
+	add_child(crowd_instance)
 func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.position = Vector3(0, 0.15, 9)
@@ -269,15 +397,25 @@ func _build_ball() -> void:
 	var mesh := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.42
+	sphere.height = 0.84
 	mesh.mesh = sphere
-	mesh.material_override = _mat(Color(0.96, 0.97, 0.9), 0.35)
+	mesh.material_override = _mat(Color(0.97, 0.97, 0.91), 0.32)
 	ball.add_child(mesh)
+	# Dark curved seam rings make the ball read more clearly as a football.
+	for angle in [0.0, PI / 2.0]:
+		var seam := MeshInstance3D.new()
+		var seam_mesh := TorusMesh.new()
+		seam_mesh.inner_radius = 0.405
+		seam_mesh.outer_radius = 0.416
+		seam.mesh = seam_mesh
+		seam.rotation = Vector3(PI / 2.0, angle, 0)
+		seam.material_override = _mat(Color(0.055, 0.065, 0.075), 0.5)
+		ball.add_child(seam)
 	var collision := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
 	shape.radius = 0.42
 	collision.shape = shape
 	ball.add_child(collision)
-
 func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.position = Vector3(0, 14, 23)
