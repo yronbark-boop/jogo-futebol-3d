@@ -47,6 +47,7 @@ jobs:
 
       - name: Prepare export
         run: |
+          set -eu
           mkdir -p build
           cat > export_presets.cfg <<EOF
           [preset.0]
@@ -110,7 +111,7 @@ jobs:
           test -d /usr/lib/android-sdk
 
       - name: Import project
-        run: godot --headless --editor --path . --quit
+        run: godot --headless --editor --path . --import --quit
 
       - name: Export APK
         env:
@@ -118,6 +119,8 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
+          set -eu
+          test -s "$HOME/.android/debug.keystore"
           godot --headless --verbose --path . --export-debug "Android" build/JogoFutebol.apk
           test -s build/JogoFutebol.apk
 
