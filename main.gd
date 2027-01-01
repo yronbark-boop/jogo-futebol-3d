@@ -21,6 +21,7 @@ var kickoff_timer := 0.0
 func _ready() -> void:
 	_build_world()
 	_build_field()
+	_build_stadium()
 	_build_goals()
 	_build_player()
 	_build_opponents()
@@ -125,6 +126,53 @@ func _build_field() -> void:
 	ring.material_override = _mat(white)
 	add_child(ring)
 
+
+func _build_stadium() -> void:
+	# Multi-tier stands, roof structure and floodlights around the pitch.
+	var dark := Color(0.035, 0.055, 0.085)
+	var concrete := Color(0.12, 0.16, 0.2)
+	var seat_colors := [Color(0.82, 0.12, 0.09), Color(0.92, 0.92, 0.86), Color(0.08, 0.22, 0.48)]
+	_box(self, Vector3(34, 0.5, 48), Vector3(0, -0.55, 0), dark)
+	for side in [-1.0, 1.0]:
+		for tier in range(5):
+			var width := 3.0 + tier * 0.45
+			var y := 0.45 + tier * 0.72
+			var x := side * (FIELD_X * 0.5 + 1.8 + tier * 0.42)
+			_box(self, Vector3(width, 0.48, FIELD_Z + 8.0 + tier * 1.8), Vector3(x, y, 0), concrete)
+			for row in range(2):
+				for seat in range(32):
+					var z := -FIELD_Z * 0.5 - 3.0 + seat * (FIELD_Z + 6.0) / 31.0
+					var color: Color = seat_colors[(seat + tier * 7 + row * 3) % seat_colors.size()]
+					_box(self, Vector3(0.34, 0.32, 0.42), Vector3(x - side * 0.35, y + 0.36 + row * 0.18, z), color)
+		_box(self, Vector3(0.22, 5.0, FIELD_Z + 12.0), Vector3(side * 16.2, 3.0, 0), dark)
+		_box(self, Vector3(5.0, 0.22, FIELD_Z + 14.0), Vector3(side * 14.0, 5.5, 0), Color(0.07, 0.1, 0.14))
+	for end in [-1.0, 1.0]:
+		for tier in range(4):
+			var z := end * (FIELD_Z * 0.5 + 2.0 + tier * 0.55)
+			var y := 0.45 + tier * 0.72
+			_box(self, Vector3(FIELD_X + 8.0 + tier * 1.8, 0.48, 3.0), Vector3(0, y, z), concrete)
+			for seat in range(22):
+				var x := -FIELD_X * 0.5 - 3.0 + seat * (FIELD_X + 6.0) / 21.0
+				_box(self, Vector3(0.42, 0.32, 0.34), Vector3(x, y + 0.36, z - end * 0.35), seat_colors[(seat + tier) % seat_colors.size()])
+	for side in [-1.0, 1.0]:
+		for end in [-1.0, 1.0]:
+			var tower_pos := Vector3(side * 17.5, 10.0, end * 21.5)
+			_box(self, Vector3(0.45, 20.0, 0.45), tower_pos, Color(0.16, 0.19, 0.22))
+			var lamp := _box(self, Vector3(2.2, 0.7, 0.35), tower_pos + Vector3(-side * 0.5, 9.6, -end * 0.5), Color(0.9, 0.95, 1.0))
+			var light := SpotLight3D.new()
+			light.position = tower_pos + Vector3(-side * 0.5, 9.2, -end * 0.5)
+			light.rotation_degrees = Vector3(-65, side * -25, 0)
+			light.light_color = Color(0.78, 0.86, 1.0)
+			light.light_energy = 2.2
+			light.spot_range = 42.0
+			light.spot_angle = 48.0
+			add_child(light)
+	var ad_colors := [Color(0.02, 0.32, 0.42), Color(0.82, 0.16, 0.06), Color(0.88, 0.72, 0.12)]
+	for i in range(12):
+		var x := -FIELD_X * 0.5 + i * FIELD_X / 11.0
+		_box(self, Vector3(1.8, 0.65, 0.12), Vector3(x, 0.45, -FIELD_Z * 0.5 - 0.45), ad_colors[i % ad_colors.size()])
+		_box(self, Vector3(1.8, 0.65, 0.12), Vector3(x, 0.45, FIELD_Z * 0.5 + 0.45), ad_colors[(i + 1) % ad_colors.size()])
+
 func _build_goals() -> void:
 	for z_side: float in [-1.0, 1.0]:
 		var z := z_side * (FIELD_Z / 2.0 + 0.9)
@@ -133,6 +181,10 @@ func _build_goals() -> void:
 		_box(self, Vector3(0.18, 2.5, 0.18), Vector3(3.2, 1.25, z), goal_color)
 		_box(self, Vector3(6.4, 0.18, 0.18), Vector3(0, 2.5, z), goal_color)
 		_box(self, Vector3(6.4, 2.5, 0.06), Vector3(0, 1.25, z + z_side * 0.8), Color(0.7, 0.82, 0.85, 0.25))
+		for net_x in range(1, 13):
+			_box(self, Vector3(0.025, 2.45, 0.025), Vector3(-3.1 + net_x * 0.52, 1.25, z + z_side * 0.78), Color(0.78, 0.86, 0.88, 0.55))
+		for net_y in range(1, 6):
+			_box(self, Vector3(6.3, 0.025, 0.025), Vector3(0, net_y * 0.4, z + z_side * 0.78), Color(0.78, 0.86, 0.88, 0.55))
 		var goal_area := Area3D.new()
 		goal_area.position = Vector3(0, 1.1, z_side * (FIELD_Z / 2.0 + 0.55))
 		var goal_shape := CollisionShape3D.new()
