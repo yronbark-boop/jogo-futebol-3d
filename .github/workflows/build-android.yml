@@ -89,8 +89,11 @@ jobs:
         run: |
           set -eu
           yes | sdkmanager --sdk_root=/usr/lib/android-sdk --licenses
-          sdkmanager --sdk_root=/usr/lib/android-sdk "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-          test -x /usr/lib/android-sdk/build-tools/33.0.2/aapt
+          sdkmanager --sdk_root=/usr/lib/android-sdk "platform-tools" "platforms;android-34" "build-tools;34.0.0" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
+          test -x /usr/lib/android-sdk/build-tools/34.0.0/aapt
+          test -x /usr/lib/android-sdk/build-tools/34.0.0/apksigner
+          test -d /usr/lib/android-sdk/platforms/android-34
+          test -d /usr/lib/android-sdk/ndk/23.2.8568313
 
       - name: Configure Godot Android SDK paths
         run: |
