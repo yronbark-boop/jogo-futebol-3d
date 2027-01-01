@@ -124,6 +124,15 @@ jobs:
             exit 1
           fi
 
+      - name: Run headless startup smoke test
+        run: |
+          set -eu
+          godot --headless --path . --quit-after 5 2>&1 | tee /tmp/godot-startup.log
+          if grep -Eq "SCRIPT ERROR|Parse Error|Failed to load script|ERROR:" /tmp/godot-startup.log; then
+            echo "Godot startup smoke test failed."
+            exit 1
+          fi
+
       - name: Export APK
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /github/home/.android/debug.keystore
