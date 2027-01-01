@@ -438,7 +438,8 @@ func _build_ball() -> void:
 	ball.add_child(collision)
 func _build_camera() -> void:
 	camera = Camera3D.new()
-	camera.position = Vector3(0, 14, 23)
+	camera.position = Vector3(43.0, 25.0, 0.0)
+	camera.fov = 50.0
 	camera.current = true
 	add_child(camera)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
