@@ -146,13 +146,13 @@ jobs:
         run: |
           set -eu
           test -s "$HOME/.android/debug.keystore"
-          godot --headless --verbose --path . --export-debug "Android" build/JogoFutebol.apk
-          test -s build/JogoFutebol.apk
+          godot --headless --verbose --path . --export-debug "Android" build/EliteFutebol.apk
+          test -s build/EliteFutebol.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JogoFutebol-Android
+          name: EliteFutebol-Android
           path: build/EliteFutebol.apk
           if-no-files-found: error
           retention-days: 14
