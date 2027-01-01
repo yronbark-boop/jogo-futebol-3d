@@ -112,13 +112,11 @@ func _physics_process(delta: float) -> void:
 		if message_time <= 0.0:
 			_update_hud()
 	if is_instance_valid(camera) and is_instance_valid(player) and is_instance_valid(ball):
-		# Elevated sideline broadcast camera, gently following play while
-		# keeping the full pitch inside the frame.
-		# Closer sideline broadcast camera following the active play.
-		var focus := Vector3(0.0, 0.0, clampf((player.global_position.z + ball.global_position.z) * 0.5, -34.0, 34.0))
-		var camera_position := focus + Vector3(70.0, 43.0, 0.0)
-		camera.position = camera.position.lerp(camera_position, delta * 2.2)
-		camera.fov = 49.0
+		# Third-person gameplay camera stays behind the controlled player.
+		var focus := player.global_position + Vector3(0.0, 1.2, -8.0)
+		var camera_position := player.global_position + Vector3(0.0, 25.0, 29.0)
+		camera.global_position = camera.global_position.lerp(camera_position, minf(delta * 3.5, 1.0))
+		camera.fov = 58.0
 		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
@@ -627,19 +625,19 @@ func _move_player(delta: float) -> void:
 	if input_direction.length() < 0.1:
 		input_direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	input_direction = input_direction.limit_length(1.0)
-	# Direct pitch-relative mapping: left/right always move across the
-	# width of the field, and up/down always move along its length.
-	# Do not derive movement from the oblique broadcast camera basis.
-	var direction := Vector3(input_direction.x, 0.0, input_direction.y).limit_length(1.0)
-	player.velocity.x = direction.x * PLAYER_SPEED
-	player.velocity.z = direction.z * PLAYER_SPEED
+	# Screen-space joystick: up is negative Y, so advance toward negative world Z.
+	# Down is positive world Z; left/right stay aligned with pitch width.
+	var direction := Vector3(input_direction.x, 0.0, -input_direction.y).limit_length(1.0)
+	var target_velocity := direction * PLAYER_SPEED
+	player.velocity.x = move_toward(player.velocity.x, target_velocity.x, PLAYER_SPEED * 7.0 * delta)
+	player.velocity.z = move_toward(player.velocity.z, target_velocity.z, PLAYER_SPEED * 7.0 * delta)
 	player.velocity.y -= 24.0 * delta
 	player.move_and_slide()
 	player.position.x = clampf(player.position.x, -FIELD_X * 0.5 + 0.8, FIELD_X * 0.5 - 0.8)
 	player.position.z = clampf(player.position.z, -FIELD_Z * 0.5 + 0.8, FIELD_Z * 0.5 - 0.8)
 	if direction.length() > 0.1:
 		var target_rotation := atan2(direction.x, direction.z)
-		player.rotation.y = lerp_angle(player.rotation.y, target_rotation, minf(delta * 12.0, 1.0))
+		player.rotation.y = lerp_angle(player.rotation.y, target_rotation, minf(delta * 14.0, 1.0))
 
 func _move_opponents(delta: float) -> void:
 	for rival in opponents:
