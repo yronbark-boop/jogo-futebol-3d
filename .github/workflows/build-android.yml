@@ -85,14 +85,24 @@ jobs:
           screen/immersive_mode=true
           EOF
 
+      - name: Configure Godot Android SDK paths
+        run: |
+          set -eu
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
+          export/android/android_sdk_path = "/usr/lib/android-sdk"
+          EOF
+          test -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+          test -d /usr/lib/android-sdk
+
       - name: Import project
         run: godot --headless --editor --path . --quit
 
       - name: Export APK
-        env:
-          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-          ANDROID_HOME: /usr/lib/android-sdk
-          ANDROID_SDK_ROOT: /usr/lib/android-sdk
         run: |
           godot --headless --path . --export-debug "Android" build/JogoFutebol.apk
           test -s build/JogoFutebol.apk
