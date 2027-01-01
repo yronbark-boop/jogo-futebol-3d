@@ -330,13 +330,13 @@ func _build_crowd() -> void:
 	for side in [-1.0, 1.0]:
 		for tier in range(5):
 			for seat in range(40):
-				var z := -FIELD_Z * 0.5 - 3.0 + seat * (FIELD_Z + 6.0) / 39.0
+				var z: float = -FIELD_Z * 0.5 - 3.0 + float(seat) * (FIELD_Z + 6.0) / 39.0
 				positions.append(Vector3(side * (FIELD_X * 0.5 + 1.8 + tier * 0.42) - side * 0.38, 1.0 + tier * 0.72, z))
 				colors.append(palette[randi() % palette.size()])
 	for end in [-1.0, 1.0]:
 		for tier in range(4):
 			for seat in range(28):
-				var x := -FIELD_X * 0.5 - 3.0 + seat * (FIELD_X + 6.0) / 27.0
+				var x: float = -FIELD_X * 0.5 - 3.0 + float(seat) * (FIELD_X + 6.0) / 27.0
 				positions.append(Vector3(x, 1.0 + tier * 0.72, end * (FIELD_Z * 0.5 + 2.0 + tier * 0.55) - end * 0.38))
 				colors.append(palette[randi() % palette.size()])
 	var crowd := MultiMesh.new()
