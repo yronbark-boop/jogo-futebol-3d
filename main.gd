@@ -19,38 +19,38 @@ class VirtualJoystick extends Control:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		knob_position = size * 0.5
 		queue_redraw()
-	func _event_to_local(point: Vector2) -> Vector2:
-		# Touch and mouse event positions are viewport coordinates, not
-		# coordinates local to this joystick Control.
-		return get_global_transform_with_canvas().affine_inverse() * point
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
 			active = event.pressed
 			if active:
-				_update_stick(_event_to_local(event.position))
+				_update_stick(event.position)
 			else:
 				_reset_stick()
 		elif event is InputEventScreenDrag and active:
-			_update_stick(_event_to_local(event.position))
+			_update_stick(event.position)
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			active = event.pressed
 			if active:
-				_update_stick(_event_to_local(event.position))
+				_update_stick(event.position)
 			else:
 				_reset_stick()
 		elif event is InputEventMouseMotion and active:
-			_update_stick(_event_to_local(event.position))
+			_update_stick(event.position)
 	func _reset_stick() -> void:
 		value = Vector2.ZERO
 		knob_position = size * 0.5
 		vector_changed.emit(value)
 		queue_redraw()
 	func _update_stick(point: Vector2) -> void:
+		# In _gui_input, event.position is already local to this Control.
+		# Keep the knob centered and clamp equally in every direction.
 		var offset := point - size * 0.5
 		if offset.length() > radius:
 			offset = offset.normalized() * radius
+		if offset.length() < 8.0:
+			offset = Vector2.ZERO
 		knob_position = size * 0.5 + offset
-		value = offset / radius
+		value = (offset / radius).limit_length(1.0)
 		vector_changed.emit(value)
 		queue_redraw()
 	func _draw() -> void:
@@ -563,8 +563,9 @@ func _build_ui() -> void:
 	joystick.anchor_right = 0.0
 	joystick.anchor_top = 1.0
 	joystick.anchor_bottom = 1.0
-	joystick.position = Vector2(24, -194)
-	joystick.size = Vector2(176, 176)
+	joystick.position = Vector2(24, -210)
+	joystick.size = Vector2(190, 190)
+	joystick.radius = 72.0
 	joystick.vector_changed.connect(func(value: Vector2): joystick_input = value)
 	layer.add_child(joystick)
 	var pass_button := Button.new()
@@ -595,22 +596,10 @@ func _move_player(delta: float) -> void:
 	if input_direction.length() < 0.1:
 		input_direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	input_direction = input_direction.limit_length(1.0)
-	# Convert the stick to camera-relative ground movement. This prevents
-	# "right" on the screen from unexpectedly moving sideways on the pitch.
-	var direction := Vector3.ZERO
-	if is_instance_valid(camera):
-		var screen_right := camera.global_transform.basis.x
-		var screen_down := camera.global_transform.basis.z
-		screen_right.y = 0.0
-		screen_down.y = 0.0
-		if screen_right.length() > 0.001:
-			screen_right = screen_right.normalized()
-		if screen_down.length() > 0.001:
-			screen_down = screen_down.normalized()
-		direction = screen_right * input_direction.x + screen_down * input_direction.y
-	else:
-		direction = Vector3(input_direction.x, 0.0, input_direction.y)
-	direction = direction.limit_length(1.0)
+	# Direct pitch-relative mapping: left/right always move across the
+	# width of the field, and up/down always move along its length.
+	# Do not derive movement from the oblique broadcast camera basis.
+	var direction := Vector3(input_direction.x, 0.0, input_direction.y).limit_length(1.0)
 	player.velocity.x = direction.x * PLAYER_SPEED
 	player.velocity.z = direction.z * PLAYER_SPEED
 	player.velocity.y -= 24.0 * delta
