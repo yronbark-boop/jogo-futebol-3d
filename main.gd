@@ -103,7 +103,7 @@ func _build_field() -> void:
 	add_child(ring)
 
 func _build_goals() -> void:
-	for z_side in [-1.0, 1.0]:
+	for z_side: float in [-1.0, 1.0]:
 		var z := z_side * (FIELD_Z / 2.0 + 0.9)
 		var goal_color := Color(0.95, 0.95, 0.9)
 		_box(self, Vector3(0.18, 2.5, 0.18), Vector3(-3.2, 1.25, z), goal_color)
