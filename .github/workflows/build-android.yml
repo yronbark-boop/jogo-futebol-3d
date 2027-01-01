@@ -59,7 +59,7 @@ jobs:
           export_filter="all_resources"
           include_filter=""
           exclude_filter=""
-          export_path="build/JogoFutebol.apk"
+          export_path="build/EliteFutebol.apk"
           encryption_include_filters=""
           encryption_exclude_filters=""
           encrypt_pck=false
@@ -78,7 +78,7 @@ jobs:
           version/code=1
           version/name="1.0"
           package/unique_name="com.yronbark.jogofutebol"
-          package/name="Jogo de Futebol 3D"
+          package/name="Elite Futebol"
           package/signed=true
           keystore/debug="$HOME/.android/debug.keystore"
           keystore/debug_user="androiddebugkey"
@@ -153,6 +153,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: JogoFutebol-Android
-          path: build/JogoFutebol.apk
+          path: build/EliteFutebol.apk
           if-no-files-found: error
           retention-days: 14
