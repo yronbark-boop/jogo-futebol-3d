@@ -18,7 +18,19 @@ class VirtualJoystick extends Control:
 	var mouse_active := false
 	var knob_position := Vector2.ZERO
 	var radius := 68.0
-	func _ready() -> void:
+	func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and event.position.x > get_viewport().get_visible_rect().size.x * 0.58:
+			kick_drag_start = event.position
+			kick_drag_active = true
+		elif not event.pressed and kick_drag_active:
+			kick_drag_vector = event.position - kick_drag_start
+			shot_power = clampf(1.0 + absf(kick_drag_vector.y) / 180.0, 1.0, 1.8)
+			kick_drag_active = false
+	elif event is InputEventScreenDrag and kick_drag_active:
+		kick_drag_vector = event.position - kick_drag_start
+
+func _ready() -> void:
 		custom_minimum_size = Vector2(176, 176)
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		knob_position = size * 0.5
@@ -407,30 +419,33 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 		sleeve.rotation.z = side_sign * -0.95
 		sleeve.material_override = body_mat
 		parent.add_child(sleeve)
+		var arm_pivot := Node3D.new()
+		arm_pivot.position = Vector3(side_sign * 0.43, 1.67, 0.0)
+		parent.add_child(arm_pivot)
 		var arm := MeshInstance3D.new()
 		var arm_mesh := CapsuleMesh.new()
 		arm_mesh.radius = 0.115
 		arm_mesh.height = 0.72
 		arm.mesh = arm_mesh
-		arm.position = Vector3(side_sign * 0.59, 1.18, 0.01)
+		arm.position = Vector3(side_sign * 0.16, -0.48, 0.01)
 		arm.rotation.z = side_sign * -0.12
 		arm.material_override = skin_mat
-		parent.add_child(arm)
+		arm_pivot.add_child(arm)
+		if parent == player:
+			if side_sign < 0.0:
+				player_left_arm = arm_pivot
+			else:
+				player_right_arm = arm_pivot
 		var hand := MeshInstance3D.new()
 		var hand_mesh := SphereMesh.new()
 		hand_mesh.radius = 0.13
 		hand.mesh = hand_mesh
-		hand.position = Vector3(side_sign * 0.62, 0.78, 0.02)
+		hand.position = Vector3(side_sign * 0.16, -0.86, 0.02)
 		hand.material_override = skin_mat
-		parent.add_child(hand)
+		arm_pivot.add_child(hand)
 		var leg_pivot := Node3D.new()
 		leg_pivot.position = Vector3(side_sign * 0.2, 0.88, 0.0)
 		parent.add_child(leg_pivot)
-		if parent == player:
-			if side_sign < 0.0:
-				player_left_arm = leg_pivot
-			else:
-				player_right_arm = leg_pivot
 		var leg := MeshInstance3D.new()
 		var leg_mesh := CapsuleMesh.new()
 		leg_mesh.radius = 0.19
@@ -615,6 +630,7 @@ func _make_round_button(text_value: String, diameter: float, font_size: int) -> 
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
+	layer.name = "CanvasLayer"
 	add_child(layer)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(18, 18)
