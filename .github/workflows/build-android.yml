@@ -27,6 +27,14 @@ jobs:
           test -x "$JAVA_HOME/bin/java"
           test -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
 
+      - name: Install download tools
+        run: |
+          set -eu
+          apt-get update
+          apt-get install -y --no-install-recommends curl unzip
+          command -v curl
+          command -v unzip
+
       - name: Install Godot Android export templates
         run: |
           set -eu
@@ -83,8 +91,8 @@ jobs:
       - name: Export APK
         env:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-          ANDROID_HOME: /opt/android-sdk
-          ANDROID_SDK_ROOT: /opt/android-sdk
+          ANDROID_HOME: /usr/lib/android-sdk
+          ANDROID_SDK_ROOT: /usr/lib/android-sdk
         run: |
           godot --headless --path . --export-debug "Android" build/JogoFutebol.apk
           test -s build/JogoFutebol.apk
