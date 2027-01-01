@@ -113,8 +113,12 @@ jobs:
         run: godot --headless --editor --path . --quit
 
       - name: Export APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /github/home/.android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
-          godot --headless --path . --export-debug "Android" build/JogoFutebol.apk
+          godot --headless --verbose --path . --export-debug "Android" build/JogoFutebol.apk
           test -s build/JogoFutebol.apk
 
       - name: Upload APK
