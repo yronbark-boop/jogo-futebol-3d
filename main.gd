@@ -147,13 +147,13 @@ func _build_stadium() -> void:
 		for tier in range(5):
 			var width := 3.0 + tier * 0.45
 			var y := 0.45 + tier * 0.72
-			var x := side * (FIELD_X * 0.5 + 1.8 + tier * 0.42)
+			var x: float = side * (FIELD_X * 0.5 + 1.8 + float(tier) * 0.42)
 			_box(self, Vector3(width, 0.48, FIELD_Z + 8.0 + tier * 1.8), Vector3(x, y, 0), concrete)
 		_box(self, Vector3(0.22, 5.0, FIELD_Z + 12.0), Vector3(side * 16.2, 3.0, 0), dark)
 		_box(self, Vector3(5.0, 0.22, FIELD_Z + 14.0), Vector3(side * 14.0, 5.5, 0), Color(0.07, 0.1, 0.14))
 	for end in [-1.0, 1.0]:
 		for tier in range(4):
-			var z := end * (FIELD_Z * 0.5 + 2.0 + tier * 0.55)
+			var z: float = end * (FIELD_Z * 0.5 + 2.0 + float(tier) * 0.55)
 			var y := 0.45 + tier * 0.72
 			_box(self, Vector3(FIELD_X + 8.0 + tier * 1.8, 0.48, 3.0), Vector3(0, y, z), concrete)
 	for side in [-1.0, 1.0]:
