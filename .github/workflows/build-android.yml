@@ -84,6 +84,7 @@ jobs:
           keystore/debug_user="androiddebugkey"
           keystore/debug_password="android"
           screen/immersive_mode=true
+          screen/orientation=1
           EOF
 
       - name: Install Android SDK build tools
