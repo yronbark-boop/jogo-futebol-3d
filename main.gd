@@ -1,9 +1,8 @@
 extends Node3D
 
-const FIELD_X := 68.0
-const FIELD_Z := 105.0
+const FIELD_X := 72.0
+const FIELD_Z := 110.0
 const PLAYER_SPEED := 8.0
-const AI_SPEED := 5.2
 const BALL_PUSH := 11.0
 const BALL_PASS_PUSH := 7.5
 const BALL_LIFT := 2.4
@@ -70,7 +69,9 @@ class VirtualJoystick extends Control:
 		draw_arc(knob_position, 31.0, 0.0, TAU, 48, Color(1, 1, 1, 0.95), 2.0, true)
 
 var player: CharacterBody3D
-var opponents: Array[CharacterBody3D] = []
+var player_left_leg: Node3D
+var player_right_leg: Node3D
+var animation_clock := 0.0
 var ball: RigidBody3D
 var camera: Camera3D
 var hud_label: Label
@@ -88,7 +89,6 @@ func _ready() -> void:
 	_build_stadium()
 	_build_goals()
 	_build_player()
-	_build_opponents()
 	_build_ball()
 	_build_camera()
 	_build_ui()
@@ -100,7 +100,6 @@ func _physics_process(delta: float) -> void:
 		if kickoff_timer <= 0.0:
 			_reset_ball()
 	_move_player(delta)
-	_move_opponents(delta)
 	if shoot_requested:
 		_shoot_ball()
 		shoot_requested = false
@@ -112,11 +111,12 @@ func _physics_process(delta: float) -> void:
 		if message_time <= 0.0:
 			_update_hud()
 	if is_instance_valid(camera) and is_instance_valid(player) and is_instance_valid(ball):
-		# Third-person gameplay camera stays behind the controlled player.
-		var focus := player.global_position + Vector3(0.0, 1.2, -8.0)
-		var camera_position := player.global_position + Vector3(0.0, 25.0, 29.0)
-		camera.global_position = camera.global_position.lerp(camera_position, minf(delta * 3.5, 1.0))
-		camera.fov = 58.0
+		# Elevated sideline broadcast camera: eFootball-like lateral view.
+		var focus_z := lerpf(player.global_position.z, ball.global_position.z, 0.42)
+		var focus := Vector3(0.0, 1.0, focus_z)
+		var camera_position := Vector3(82.0, 54.0, focus_z + 5.0)
+		camera.global_position = camera.global_position.lerp(camera_position, minf(delta * 2.4, 1.0))
+		camera.fov = 56.0
 		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
@@ -402,29 +402,37 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 		hand.position = Vector3(side_sign * 0.62, 0.78, 0.02)
 		hand.material_override = skin_mat
 		parent.add_child(hand)
+		var leg_pivot := Node3D.new()
+		leg_pivot.position = Vector3(side_sign * 0.2, 0.88, 0.0)
+		parent.add_child(leg_pivot)
 		var leg := MeshInstance3D.new()
 		var leg_mesh := CapsuleMesh.new()
 		leg_mesh.radius = 0.19
 		leg_mesh.height = 0.62
 		leg.mesh = leg_mesh
-		leg.position = Vector3(side_sign * 0.2, 0.65, 0)
+		leg.position = Vector3(0.0, -0.20, 0.0)
 		leg.material_override = shorts_mat
-		parent.add_child(leg)
+		leg_pivot.add_child(leg)
 		var sock := MeshInstance3D.new()
 		var sock_mesh := CapsuleMesh.new()
 		sock_mesh.radius = 0.135
 		sock_mesh.height = 0.55
 		sock.mesh = sock_mesh
-		sock.position = Vector3(side_sign * 0.2, 0.25, 0)
+		sock.position = Vector3(0.0, -0.62, 0.0)
 		sock.material_override = white_mat
-		parent.add_child(sock)
+		leg_pivot.add_child(sock)
 		var boot := MeshInstance3D.new()
 		var boot_mesh := BoxMesh.new()
 		boot_mesh.size = Vector3(0.29, 0.16, 0.48)
 		boot.mesh = boot_mesh
-		boot.position = Vector3(side_sign * 0.2, 0.075, 0.13)
+		boot.position = Vector3(0.0, -0.88, 0.13)
 		boot.material_override = dark_mat
-		parent.add_child(boot)
+		leg_pivot.add_child(boot)
+		if parent == player:
+			if side_sign < 0.0:
+				player_left_leg = leg_pivot
+			else:
+				player_right_leg = leg_pivot
 	var neck := MeshInstance3D.new()
 	var neck_mesh := CylinderMesh.new()
 	neck_mesh.top_radius = 0.14
@@ -517,21 +525,6 @@ func _build_player() -> void:
 	collision.shape = shape
 	collision.position.y = 1.0
 	player.add_child(collision)
-
-func _build_opponents() -> void:
-	for spawn in [Vector3(-12, 0.15, -20), Vector3(12, 0.15, -32), Vector3(0, 0.15, -43)]:
-		var rival := CharacterBody3D.new()
-		rival.position = spawn
-		add_child(rival)
-		_make_human(rival, Color(0.85, 0.08, 0.08), Color(0.16, 0.03, 0.03), Color(0.68, 0.46, 0.32))
-		var collision := CollisionShape3D.new()
-		var shape := CapsuleShape3D.new()
-		shape.radius = 0.42
-		shape.height = 1.8
-		collision.shape = shape
-		collision.position.y = 1.0
-		rival.add_child(collision)
-		opponents.append(rival)
 
 func _build_ball() -> void:
 	ball = RigidBody3D.new()
@@ -638,23 +631,20 @@ func _move_player(delta: float) -> void:
 	if direction.length() > 0.1:
 		var target_rotation := atan2(direction.x, direction.z)
 		player.rotation.y = lerp_angle(player.rotation.y, target_rotation, minf(delta * 14.0, 1.0))
-
-func _move_opponents(delta: float) -> void:
-	for rival in opponents:
-		var target := ball.global_position
-		var direction := Vector3(target.x - rival.global_position.x, 0, target.z - rival.global_position.z)
-		if direction.length() > 1.2:
-			direction = direction.normalized()
-			rival.velocity.x = direction.x * AI_SPEED
-			rival.velocity.z = direction.z * AI_SPEED
-			rival.rotation.y = atan2(direction.x, direction.z)
-		else:
-			rival.velocity.x = move_toward(rival.velocity.x, 0.0, AI_SPEED * delta)
-			rival.velocity.z = move_toward(rival.velocity.z, 0.0, AI_SPEED * delta)
-		rival.velocity.y -= 24.0 * delta
-		rival.move_and_slide()
-		rival.position.x = clampf(rival.position.x, -FIELD_X * 0.5 + 0.8, FIELD_X * 0.5 - 0.8)
-		rival.position.z = clampf(rival.position.z, -FIELD_Z * 0.5 + 0.8, FIELD_Z * 0.5 - 0.8)
+		animation_clock += delta * (8.0 + direction.length() * 5.0)
+		var stride := sin(animation_clock) * 0.62 * direction.length()
+		if is_instance_valid(player_left_leg):
+			player_left_leg.rotation.x = stride
+		if is_instance_valid(player_right_leg):
+			player_right_leg.rotation.x = -stride
+		player.position.y = 0.15 + absf(sin(animation_clock * 2.0)) * 0.045 * direction.length()
+	else:
+		animation_clock = 0.0
+		if is_instance_valid(player_left_leg):
+			player_left_leg.rotation.x = lerpf(player_left_leg.rotation.x, 0.0, minf(delta * 10.0, 1.0))
+		if is_instance_valid(player_right_leg):
+			player_right_leg.rotation.x = lerpf(player_right_leg.rotation.x, 0.0, minf(delta * 10.0, 1.0))
+		player.position.y = lerpf(player.position.y, 0.15, minf(delta * 8.0, 1.0))
 
 func _shoot_ball() -> void:
 	var distance := player.global_position.distance_to(ball.global_position)
