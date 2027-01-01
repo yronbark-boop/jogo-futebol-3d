@@ -5,7 +5,56 @@ const FIELD_Z := 105.0
 const PLAYER_SPEED := 8.0
 const AI_SPEED := 5.2
 const BALL_PUSH := 11.0
+const BALL_PASS_PUSH := 7.5
 const BALL_LIFT := 2.4
+
+class VirtualJoystick extends Control:
+	signal vector_changed(value: Vector2)
+	var value := Vector2.ZERO
+	var active := false
+	var knob_position := Vector2.ZERO
+	var radius := 68.0
+	func _ready() -> void:
+		custom_minimum_size = Vector2(176, 176)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		knob_position = size * 0.5
+		queue_redraw()
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			active = event.pressed
+			if active:
+				_update_stick(event.position)
+			else:
+				_reset_stick()
+		elif event is InputEventScreenDrag and active:
+			_update_stick(event.position)
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			active = event.pressed
+			if active:
+				_update_stick(event.position)
+			else:
+				_reset_stick()
+		elif event is InputEventMouseMotion and active:
+			_update_stick(event.position)
+	func _reset_stick() -> void:
+		value = Vector2.ZERO
+		knob_position = size * 0.5
+		vector_changed.emit(value)
+		queue_redraw()
+	func _update_stick(point: Vector2) -> void:
+		var offset := point - size * 0.5
+		if offset.length() > radius:
+			offset = offset.normalized() * radius
+		knob_position = size * 0.5 + offset
+		value = offset / radius
+		vector_changed.emit(value)
+		queue_redraw()
+	func _draw() -> void:
+		var center := size * 0.5
+		draw_circle(center, radius + 7.0, Color(0.04, 0.06, 0.09, 0.55))
+		draw_arc(center, radius, 0.0, TAU, 64, Color(0.9, 0.94, 1.0, 0.85), 3.0, true)
+		draw_circle(knob_position, 31.0, Color(0.78, 0.84, 0.93, 0.92))
+		draw_arc(knob_position, 31.0, 0.0, TAU, 48, Color(1, 1, 1, 0.95), 2.0, true)
 
 var player: CharacterBody3D
 var opponents: Array[CharacterBody3D] = []
@@ -14,6 +63,8 @@ var camera: Camera3D
 var hud_label: Label
 var held := {"up": false, "down": false, "left": false, "right": false}
 var shoot_requested := false
+var pass_requested := false
+var joystick_input := Vector2.ZERO
 var score := [0, 0]
 var message_time := 0.0
 var kickoff_timer := 0.0
@@ -40,6 +91,9 @@ func _physics_process(delta: float) -> void:
 	if shoot_requested:
 		_shoot_ball()
 		shoot_requested = false
+	if pass_requested:
+		_pass_ball()
+		pass_requested = false
 	if message_time > 0.0:
 		message_time -= delta
 		if message_time <= 0.0:
@@ -47,14 +101,11 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(camera) and is_instance_valid(player) and is_instance_valid(ball):
 		# Elevated sideline broadcast camera, gently following play while
 		# keeping the full pitch inside the frame.
-		var focus := Vector3(
-			clampf((player.global_position.x + ball.global_position.x) * 0.18, -7.0, 7.0),
-			0.0,
-			clampf((player.global_position.z + ball.global_position.z) * 0.12, -10.0, 10.0)
-		)
-		var camera_position := focus + Vector3(78.0, 72.0, 0.0)
-		camera.position = camera.position.lerp(camera_position, delta * 1.5)
-		camera.fov = 65.0
+		# Closer sideline broadcast camera following the active play.
+		var focus := Vector3(0.0, 0.0, clampf((player.global_position.z + ball.global_position.z) * 0.5, -34.0, 34.0))
+		var camera_position := focus + Vector3(76.0, 47.0, 0.0)
+		camera.position = camera.position.lerp(camera_position, delta * 2.2)
+		camera.fov = 52.0
 		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
@@ -116,7 +167,8 @@ func _build_field() -> void:
 		_box(self, Vector3(FIELD_X - 0.08, 0.012, FIELD_Z / 10.0), Vector3(0, -0.018, -FIELD_Z / 2.0 + FIELD_Z / 20.0 + i * FIELD_Z / 10.0), stripe_color)
 	var white := Color(0.96, 0.97, 0.92)
 	# Touchlines and goal lines.
-	_box(self, Vector3(FIELD_X, 0.035, 0.12), Vector3(0, 0.0, 0), white)
+	# Strong, raised halfway line for clear visibility.
+	_box(self, Vector3(FIELD_X, 0.055, 0.20), Vector3(0, 0.055, 0), white)
 	_box(self, Vector3(0.12, 0.035, FIELD_Z), Vector3(-FIELD_X / 2.0, 0.0, 0), white)
 	_box(self, Vector3(0.12, 0.035, FIELD_Z), Vector3(FIELD_X / 2.0, 0.0, 0), white)
 	_box(self, Vector3(FIELD_X, 0.035, 0.12), Vector3(0, 0.0, -FIELD_Z / 2.0), white)
@@ -166,8 +218,8 @@ func _build_field() -> void:
 	torus.inner_radius = 9.05
 	torus.outer_radius = 9.17
 	ring.mesh = torus
-	ring.position = Vector3(0, 0.04, 0)
-	ring.rotation.x = PI / 2.0
+	ring.position = Vector3(0, 0.065, 0)
+	# TorusMesh is already horizontal in the XZ plane.
 	ring.material_override = _mat(white)
 	add_child(ring)
 
@@ -250,7 +302,9 @@ func _build_goals() -> void:
 		add_child(goal_area)
 
 func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> void:
-	# Layered low-poly footballer: torso, jersey trim, shorts, socks, boots and face.
+	# Keep the complete procedural model close to real footballer proportions.
+	parent.scale = Vector3(0.72, 0.72, 0.72)
+	# Layered footballer with kit details.
 	var body_mat := _mat(shirt, 0.62)
 	var shorts_mat := _mat(shorts, 0.72)
 	var skin_mat := _mat(skin, 0.78)
@@ -409,7 +463,7 @@ func _build_player() -> void:
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.42
-	shape.height = 1.8
+	shape.height = 2.5
 	collision.shape = shape
 	collision.position.y = 1.0
 	player.add_child(collision)
@@ -432,15 +486,15 @@ func _build_opponents() -> void:
 func _build_ball() -> void:
 	ball = RigidBody3D.new()
 	ball.position = Vector3(0, 0.65, 24)
-	ball.mass = 0.45
+	ball.mass = 0.43
 	ball.linear_damp = 0.65
 	ball.angular_damp = 0.5
 	ball.continuous_cd = true
 	add_child(ball)
 	var mesh := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.42
-	sphere.height = 0.84
+	sphere.radius = 0.11
+	sphere.height = 0.22
 	mesh.mesh = sphere
 	mesh.material_override = _mat(Color(0.97, 0.97, 0.91), 0.32)
 	ball.add_child(mesh)
@@ -448,21 +502,21 @@ func _build_ball() -> void:
 	for angle in [0.0, PI / 2.0]:
 		var seam := MeshInstance3D.new()
 		var seam_mesh := TorusMesh.new()
-		seam_mesh.inner_radius = 0.405
-		seam_mesh.outer_radius = 0.416
+		seam_mesh.inner_radius = 0.104
+		seam_mesh.outer_radius = 0.109
 		seam.mesh = seam_mesh
 		seam.rotation = Vector3(PI / 2.0, angle, 0)
 		seam.material_override = _mat(Color(0.055, 0.065, 0.075), 0.5)
 		ball.add_child(seam)
 	var collision := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
-	shape.radius = 0.42
+	shape.radius = 0.11
 	collision.shape = shape
 	ball.add_child(collision)
 func _build_camera() -> void:
 	camera = Camera3D.new()
-	camera.position = Vector3(112.0, 88.0, 0.0)
-	camera.fov = 55.0
+	camera.position = Vector3(76.0, 47.0, 0.0)
+	camera.fov = 52.0
 	camera.current = true
 	add_child(camera)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
@@ -472,25 +526,41 @@ func _build_ui() -> void:
 	add_child(layer)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(18, 18)
-	panel.custom_minimum_size = Vector2(280, 58)
+	panel.custom_minimum_size = Vector2(300, 58)
 	layer.add_child(panel)
 	hud_label = Label.new()
 	hud_label.text = "AZUL 0  x  0 VERMELHO"
-	hud_label.add_theme_font_size_override("font_size", 21)
+	hud_label.add_theme_font_size_override("font_size", 22)
 	panel.add_child(hud_label)
 	var hint := Label.new()
-	hint.text = "Setas ou controles na tela • CHUTE perto da bola"
-	hint.position = Vector2(18, 82)
+	hint.text = "ANALÓGICO • PASSE • CHUTE"
+	hint.position = Vector2(20, 82)
 	hint.add_theme_font_size_override("font_size", 15)
 	layer.add_child(hint)
-	_make_control(layer, "▲", Vector2(100, -170), "up")
-	_make_control(layer, "▼", Vector2(100, -65), "down")
-	_make_control(layer, "◀", Vector2(35, -115), "left")
-	_make_control(layer, "▶", Vector2(165, -115), "right")
+	var joystick := VirtualJoystick.new()
+	joystick.anchor_left = 0.0
+	joystick.anchor_right = 0.0
+	joystick.anchor_top = 1.0
+	joystick.anchor_bottom = 1.0
+	joystick.position = Vector2(24, -194)
+	joystick.size = Vector2(176, 176)
+	joystick.vector_changed.connect(func(value: Vector2): joystick_input = value)
+	layer.add_child(joystick)
+	var pass_button := Button.new()
+	pass_button.text = "PASSE"
+	pass_button.position = Vector2(-300, -112)
+	pass_button.size = Vector2(126, 76)
+	pass_button.anchor_left = 1.0
+	pass_button.anchor_right = 1.0
+	pass_button.anchor_top = 1.0
+	pass_button.anchor_bottom = 1.0
+	pass_button.add_theme_font_size_override("font_size", 21)
+	pass_button.pressed.connect(func(): pass_requested = true)
+	layer.add_child(pass_button)
 	var shoot := Button.new()
 	shoot.text = "CHUTE"
-	shoot.position = Vector2(-175, -125)
-	shoot.size = Vector2(145, 85)
+	shoot.position = Vector2(-158, -132)
+	shoot.size = Vector2(138, 92)
 	shoot.anchor_left = 1.0
 	shoot.anchor_right = 1.0
 	shoot.anchor_top = 1.0
@@ -499,24 +569,8 @@ func _build_ui() -> void:
 	shoot.pressed.connect(func(): shoot_requested = true)
 	layer.add_child(shoot)
 
-func _make_control(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
-	var button := Button.new()
-	button.text = caption
-	button.size = Vector2(62, 62)
-	button.anchor_left = 0.0
-	button.anchor_right = 0.0
-	button.anchor_top = 1.0
-	button.anchor_bottom = 1.0
-	button.position = Vector2(28, -28) + offset
-	button.add_theme_font_size_override("font_size", 25)
-	button.button_down.connect(func(): held[key] = true)
-	button.button_up.connect(func(): held[key] = false)
-	layer.add_child(button)
-
 func _move_player(delta: float) -> void:
-	var direction := Vector2.ZERO
-	direction.x = float(held["right"]) - float(held["left"])
-	direction.y = float(held["down"]) - float(held["up"])
+	var direction := joystick_input
 	if direction.length() < 0.1:
 		direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	direction = direction.normalized()
@@ -554,6 +608,14 @@ func _shoot_ball() -> void:
 	var forward := Vector3(sin(player.rotation.y), 0.12, cos(player.rotation.y))
 	ball.apply_central_impulse(forward.normalized() * BALL_PUSH + Vector3.UP * BALL_LIFT)
 	_set_message("CHUTE!")
+
+func _pass_ball() -> void:
+	if player.global_position.distance_to(ball.global_position) > 3.2:
+		_set_message("Chegue mais perto da bola!")
+		return
+	var forward := Vector3(sin(player.rotation.y), 0.035, cos(player.rotation.y))
+	ball.apply_central_impulse(forward.normalized() * BALL_PASS_PUSH)
+	_set_message("PASSE!")
 
 func _on_goal_entered(body: Node3D, z_side: float) -> void:
 	if body != ball or kickoff_timer > 0.0:
