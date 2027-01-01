@@ -681,6 +681,19 @@ func _build_ui() -> void:
 	sprint.button_down.connect(func(): sprint_pressed = true)
 	sprint.button_up.connect(func(): sprint_pressed = false)
 	layer.add_child(sprint)
+	var speed_level_button := Button.new()
+	speed_level_button.text = "VELOCIDADE 1"
+	speed_level_button.position = Vector2(-390, -62)
+	speed_level_button.size = Vector2(130, 38)
+	speed_level_button.anchor_left = 1.0
+	speed_level_button.anchor_right = 1.0
+	speed_level_button.anchor_top = 1.0
+	speed_level_button.anchor_bottom = 1.0
+	speed_level_button.pressed.connect(func():
+		sprint_level = 2 if sprint_level == 1 else 1
+		speed_level_button.text = "VELOCIDADE " + str(sprint_level)
+	)
+	layer.add_child(speed_level_button)
 	var cam_label := Label.new()
 	cam_label.text = "CÂMERA"
 	cam_label.position = Vector2(18, 118)
