@@ -107,9 +107,9 @@ func _physics_process(delta: float) -> void:
 		# keeping the full pitch inside the frame.
 		# Closer sideline broadcast camera following the active play.
 		var focus := Vector3(0.0, 0.0, clampf((player.global_position.z + ball.global_position.z) * 0.5, -34.0, 34.0))
-		var camera_position := focus + Vector3(76.0, 47.0, 0.0)
+		var camera_position := focus + Vector3(70.0, 43.0, 0.0)
 		camera.position = camera.position.lerp(camera_position, delta * 2.2)
-		camera.fov = 52.0
+		camera.fov = 49.0
 		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
@@ -117,17 +117,35 @@ func _physics_process(delta: float) -> void:
 func _build_world() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.035, 0.07, 0.11)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.8, 0.86, 1.0)
-	env.ambient_light_energy = 0.9
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.025, 0.055, 0.11)
+	sky_material.sky_horizon_color = Color(0.20, 0.29, 0.38)
+	sky_material.ground_bottom_color = Color(0.025, 0.035, 0.045)
+	sky_material.ground_horizon_color = Color(0.13, 0.17, 0.20)
+	sky_material.sun_angle_max = 18.0
+	sky.sky_material = sky_material
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.72
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.12
+	env.tonemap_white = 5.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.32
+	env.glow_strength = 0.65
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -25, 0)
-	sun.light_energy = 1.5
+	sun.rotation_degrees = Vector3(-48, -32, 0)
+	sun.light_color = Color(0.88, 0.92, 1.0)
+	sun.light_energy = 1.25
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 140.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_bias = 0.035
+	sun.shadow_normal_bias = 1.8
 	add_child(sun)
 
 func _mat(color: Color, roughness := 0.85) -> StandardMaterial3D:
@@ -215,6 +233,7 @@ func _build_field() -> void:
 	grass_material.albedo_texture = _make_grass_texture()
 	grass_material.roughness = 1.0
 	grass_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	grass_material.roughness = 0.96
 	grass.material_override = grass_material
 	add_child(grass)
 	var ring := MeshInstance3D.new()
@@ -230,13 +249,14 @@ func _build_field() -> void:
 
 func _make_grass_texture() -> Texture2D:
 	# A generated high-resolution grass texture keeps the APK self-contained.
-	var image := Image.create(512, 1024, false, Image.FORMAT_RGBA8)
-	for y in range(1024):
-		for x in range(512):
-			var stripe := 1.0 if int(y / 128) % 2 == 0 else 0.88
-			var grain := float((x * 17 + y * 31 + (x * y) % 19) % 29) / 29.0
-			var green := (0.30 + grain * 0.10) * stripe
-			image.set_pixel(x, y, Color(0.035 + grain * 0.018, green, 0.075 + grain * 0.025, 1.0))
+	var image := Image.create(1024, 2048, false, Image.FORMAT_RGBA8)
+	for y in range(2048):
+		for x in range(1024):
+			var stripe := 1.0 if int(y / 256) % 2 == 0 else 0.88
+			var grain := float((x * 17 + y * 31 + (x * y) % 19) % 37) / 37.0
+			var blade := float((x * 13 + y * 7) % 11) / 11.0
+			var green := (0.27 + grain * 0.12 + blade * 0.035) * stripe
+			image.set_pixel(x, y, Color(0.025 + grain * 0.022, green, 0.055 + grain * 0.035, 1.0))
 	return ImageTexture.create_from_image(image)
 
 func _build_stadium() -> void:
@@ -455,14 +475,14 @@ func _build_crowd() -> void:
 	var palette := [Color(0.8, 0.12, 0.1), Color(0.92, 0.9, 0.78), Color(0.08, 0.22, 0.55), Color(0.12, 0.48, 0.3), Color(0.12, 0.13, 0.16), Color(0.85, 0.55, 0.12)]
 	for side in [-1.0, 1.0]:
 		for tier in range(5):
-			for seat in range(40):
-				var z: float = -FIELD_Z * 0.5 - 5.0 + float(seat) * (FIELD_Z + 10.0) / 39.0
+			for seat in range(88):
+				var z: float = -FIELD_Z * 0.5 - 5.0 + float(seat) * (FIELD_Z + 10.0) / 87.0
 				positions.append(Vector3(side * (FIELD_X * 0.5 + 2.6 + tier * 4.4), 1.25 + tier * 1.45, z))
 				colors.append(palette[randi() % palette.size()])
 	for end in [-1.0, 1.0]:
 		for tier in range(4):
-			for seat in range(28):
-				var x: float = -FIELD_X * 0.5 - 5.0 + float(seat) * (FIELD_X + 10.0) / 27.0
+			for seat in range(62):
+				var x: float = -FIELD_X * 0.5 - 5.0 + float(seat) * (FIELD_X + 10.0) / 61.0
 				positions.append(Vector3(x, 1.25 + tier * 1.45, end * (FIELD_Z * 0.5 + 2.6 + tier * 4.4)))
 				colors.append(palette[randi() % palette.size()])
 	var crowd := MultiMesh.new()
@@ -471,7 +491,9 @@ func _build_crowd() -> void:
 	crowd.mesh = crowd_mesh
 	crowd.instance_count = positions.size()
 	for i in range(positions.size()):
-		crowd.set_instance_transform(i, Transform3D(Basis.IDENTITY, positions[i]))
+		var crowd_scale := Vector3(randf_range(0.82, 1.18), randf_range(0.86, 1.16), randf_range(0.82, 1.18))
+		var crowd_rotation := Basis(Vector3.UP, randf_range(-0.16, 0.16)).scaled(crowd_scale)
+		crowd.set_instance_transform(i, Transform3D(crowd_rotation, positions[i]))
 		crowd.set_instance_color(i, colors[i])
 	var crowd_instance := MultiMeshInstance3D.new()
 	crowd_instance.multimesh = crowd
