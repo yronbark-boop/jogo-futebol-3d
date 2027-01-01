@@ -1,5 +1,5 @@
 [application]
-config/name="Futebol 3D"
+config/name="Elite Futebol"
 config/icon="res://icon.svg"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
