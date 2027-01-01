@@ -449,7 +449,7 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 		hand.position = Vector3(side_sign * 0.16, -0.86, 0.02)
 		hand.material_override = skin_mat
 		arm_pivot.add_child(hand)
-			var leg_pivot := Node3D.new()
+		var leg_pivot := Node3D.new()
 		leg_pivot.position = Vector3(side_sign * 0.2, 0.88, 0.0)
 		parent.add_child(leg_pivot)
 		var leg := MeshInstance3D.new()
