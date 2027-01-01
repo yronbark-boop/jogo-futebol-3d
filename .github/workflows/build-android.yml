@@ -85,6 +85,7 @@ jobs:
           keystore/debug_password="android"
           screen/immersive_mode=true
           screen/orientation=1
+          launcher_icons/main_192x192="res://icon.svg"
           EOF
 
       - name: Install Android SDK build tools
@@ -113,6 +114,15 @@ jobs:
 
       - name: Import project
         run: godot --headless --editor --path . --import --quit
+
+      - name: Validate Godot scripts
+        run: |
+          set -eu
+          godot --headless --editor --path . --quit --verbose 2>&1 | tee /tmp/godot-validation.log
+          if grep -Eq "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-validation.log; then
+            echo "Godot script validation failed."
+            exit 1
+          fi
 
       - name: Export APK
         env:
