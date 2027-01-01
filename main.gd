@@ -80,7 +80,17 @@ var player_left_leg: Node3D
 var player_right_leg: Node3D
 var player_left_arm: Node3D
 var player_right_arm: Node3D
+var player_left_shin: Node3D
+var player_right_shin: Node3D
+var player_torso: MeshInstance3D
+var player_head: MeshInstance3D
 var animation_clock := 0.0
+var gait_phase := 0.0
+var previous_horizontal_velocity := Vector3.ZERO
+var smoothed_move_direction := Vector3(0, 0, -1)
+var body_lean := 0.0
+var lateral_lean := 0.0
+var dribble_phase_gate := false
 var sprint_pressed := false
 var sprint_level := 1
 var camera_mode := 1
@@ -393,6 +403,8 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 	torso.position = Vector3(0, 1.36, 0)
 	torso.material_override = body_mat
 	parent.add_child(torso)
+	if parent == player:
+		player_torso = torso
 	# Collar and two jersey bands.
 	var collar := MeshInstance3D.new()
 	var collar_mesh := TorusMesh.new()
@@ -437,7 +449,7 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 		hand.position = Vector3(side_sign * 0.16, -0.86, 0.02)
 		hand.material_override = skin_mat
 		arm_pivot.add_child(hand)
-		var leg_pivot := Node3D.new()
+			var leg_pivot := Node3D.new()
 		leg_pivot.position = Vector3(side_sign * 0.2, 0.88, 0.0)
 		parent.add_child(leg_pivot)
 		var leg := MeshInstance3D.new()
@@ -448,26 +460,31 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 		leg.position = Vector3(0.0, -0.20, 0.0)
 		leg.material_override = shorts_mat
 		leg_pivot.add_child(leg)
+		var shin_pivot := Node3D.new()
+		shin_pivot.position = Vector3(0.0, -0.46, 0.0)
+		leg_pivot.add_child(shin_pivot)
 		var sock := MeshInstance3D.new()
 		var sock_mesh := CapsuleMesh.new()
 		sock_mesh.radius = 0.135
-		sock_mesh.height = 0.55
+		sock_mesh.height = 0.48
 		sock.mesh = sock_mesh
-		sock.position = Vector3(0.0, -0.62, 0.0)
+		sock.position = Vector3(0.0, -0.19, 0.0)
 		sock.material_override = white_mat
-		leg_pivot.add_child(sock)
+		shin_pivot.add_child(sock)
 		var boot := MeshInstance3D.new()
 		var boot_mesh := BoxMesh.new()
 		boot_mesh.size = Vector3(0.29, 0.16, 0.48)
 		boot.mesh = boot_mesh
-		boot.position = Vector3(0.0, -0.88, 0.13)
+		boot.position = Vector3(0.0, -0.42, 0.13)
 		boot.material_override = dark_mat
-		leg_pivot.add_child(boot)
+		shin_pivot.add_child(boot)
 		if parent == player:
 			if side_sign < 0.0:
 				player_left_leg = leg_pivot
+				player_left_shin = shin_pivot
 			else:
 				player_right_leg = leg_pivot
+				player_right_shin = shin_pivot
 	var neck := MeshInstance3D.new()
 	var neck_mesh := CylinderMesh.new()
 	neck_mesh.top_radius = 0.14
@@ -485,6 +502,8 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 	head.position = Vector3(0, 2.27, 0)
 	head.material_override = skin_mat
 	parent.add_child(head)
+	if parent == player:
+		player_head = head
 	var hair := MeshInstance3D.new()
 	var hair_mesh := SphereMesh.new()
 	hair_mesh.radius = 0.285
@@ -754,45 +773,79 @@ func _move_player(delta: float) -> void:
 	if input_direction.length() < 0.1:
 		input_direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	input_direction = input_direction.limit_length(1.0)
-	# Keep joystick directions aligned with the sideline broadcast camera:
-	# screen-right follows the pitch length (negative Z), screen-up moves
-	# across the pitch toward the far touchline (negative X).
+	# Camera-relative input: screen-right follows negative Z and screen-up follows negative X.
 	var direction := Vector3(input_direction.y, 0.0, -input_direction.x).limit_length(1.0)
-	var active_speed := WALK_SPEED if not sprint_pressed else (RUN_SPEED if sprint_level == 1 else SPRINT_SPEED)
+	var input_strength := input_direction.length()
+	var active_speed := WALK_SPEED
+	if input_strength > 0.12:
+		active_speed = lerpf(2.0, RUN_SPEED, smoothstep(0.12, 0.88, input_strength))
+		if sprint_pressed:
+			active_speed = RUN_SPEED if sprint_level == 1 else SPRINT_SPEED
 	var target_velocity := direction * active_speed
-	player.velocity.x = move_toward(player.velocity.x, target_velocity.x, active_speed * 8.0 * delta)
-	player.velocity.z = move_toward(player.velocity.z, target_velocity.z, active_speed * 8.0 * delta)
-	if direction.length() > 0.1:
-		player_direction = direction.normalized()
+	var old_velocity := Vector3(player.velocity.x, 0.0, player.velocity.z)
+	var acceleration_rate := 30.0 if direction.length() > 0.05 else 21.0
+	var new_x := move_toward(player.velocity.x, target_velocity.x, acceleration_rate * delta)
+	var new_z := move_toward(player.velocity.z, target_velocity.z, acceleration_rate * delta)
+	player.velocity.x = new_x
+	player.velocity.z = new_z
+	var horizontal_velocity := Vector3(new_x, 0.0, new_z)
+	var horizontal_speed := horizontal_velocity.length()
+	var acceleration := (horizontal_velocity - previous_horizontal_velocity) / maxf(delta, 0.0001)
+	previous_horizontal_velocity = horizontal_velocity
 	player.velocity.y -= 24.0 * delta
 	player.move_and_slide()
 	player.position.x = clampf(player.position.x, -FIELD_X * 0.5 + 0.8, FIELD_X * 0.5 - 0.8)
 	player.position.z = clampf(player.position.z, -FIELD_Z * 0.5 + 0.8, FIELD_Z * 0.5 - 0.8)
-	if direction.length() > 0.1:
-		var target_rotation := atan2(direction.x, direction.z)
-		player.rotation.y = lerp_angle(player.rotation.y, target_rotation, minf(delta * 14.0, 1.0))
-		animation_clock += delta * (7.0 + active_speed * 0.9)
-		var stride := sin(animation_clock) * (0.42 if not sprint_pressed else 0.78) * direction.length()
-		if is_instance_valid(player_left_leg):
-			player_left_leg.rotation.x = stride
-		if is_instance_valid(player_right_leg):
-			player_right_leg.rotation.x = -stride
-		if is_instance_valid(player_left_arm):
-			player_left_arm.rotation.x = -stride * 0.72
-		if is_instance_valid(player_right_arm):
-			player_right_arm.rotation.x = stride * 0.72
-		player.position.y = 0.15 + absf(sin(animation_clock * 2.0)) * 0.045 * direction.length()
+	if horizontal_speed > 0.22:
+		var travel_direction := horizontal_velocity.normalized()
+		smoothed_move_direction = smoothed_move_direction.slerp(travel_direction, minf(delta * 10.0, 1.0)).normalized()
+		player_direction = smoothed_move_direction
+		var target_rotation := atan2(smoothed_move_direction.x, smoothed_move_direction.z)
+		player.rotation.y = lerp_angle(player.rotation.y, target_rotation, minf(delta * (8.0 + horizontal_speed * 0.35), 1.0))
+		# Gait frequency follows actual ground speed, not merely the input state.
+		var stride_frequency := lerpf(1.7, 3.25, clampf(horizontal_speed / SPRINT_SPEED, 0.0, 1.0))
+		gait_phase = fposmod(gait_phase + delta * stride_frequency * TAU, TAU)
+		animation_clock = gait_phase
 	else:
-		animation_clock = 0.0
-		if is_instance_valid(player_left_leg):
-			player_left_leg.rotation.x = lerpf(player_left_leg.rotation.x, 0.0, minf(delta * 10.0, 1.0))
-		if is_instance_valid(player_right_leg):
-			player_right_leg.rotation.x = lerpf(player_right_leg.rotation.x, 0.0, minf(delta * 10.0, 1.0))
-		player.position.y = lerpf(player.position.y, 0.15, minf(delta * 8.0, 1.0))
-		if is_instance_valid(player_left_arm):
-			player_left_arm.rotation.x = lerpf(player_left_arm.rotation.x, 0.0, delta * 8.0)
-		if is_instance_valid(player_right_arm):
-			player_right_arm.rotation.x = lerpf(player_right_arm.rotation.x, 0.0, delta * 8.0)
+		horizontal_speed = 0.0
+		gait_phase = lerpf(gait_phase, 0.0, minf(delta * 3.0, 1.0))
+		animation_clock = gait_phase
+	# Lean responds to acceleration and lateral movement, then settles smoothly.
+	var local_accel := player.global_basis.inverse() * acceleration
+	var target_forward_lean := clampf(-local_accel.z * 0.012, -0.16, 0.24)
+	var target_side_lean := clampf(local_accel.x * 0.009, -0.13, 0.13)
+	body_lean = lerpf(body_lean, target_forward_lean, minf(delta * 5.5, 1.0))
+	lateral_lean = lerpf(lateral_lean, target_side_lean, minf(delta * 6.0, 1.0))
+	var gait_amount := clampf(horizontal_speed / SPRINT_SPEED, 0.0, 1.0)
+	var stride_amplitude := lerpf(0.16, 0.66, gait_amount)
+	var left_cycle := sin(gait_phase)
+	var right_cycle := sin(gait_phase + PI)
+	var left_lift := maxf(0.0, sin(gait_phase + 0.55))
+	var right_lift := maxf(0.0, sin(gait_phase + PI + 0.55))
+	if is_instance_valid(player_left_leg):
+		player_left_leg.rotation.x = left_cycle * stride_amplitude
+	if is_instance_valid(player_right_leg):
+		player_right_leg.rotation.x = right_cycle * stride_amplitude
+	# Knee flexion is strongest during swing and relaxes during foot plant.
+	if is_instance_valid(player_left_shin):
+		player_left_shin.rotation.x = -left_lift * lerpf(0.12, 0.72, gait_amount)
+	if is_instance_valid(player_right_shin):
+		player_right_shin.rotation.x = -right_lift * lerpf(0.12, 0.72, gait_amount)
+	if is_instance_valid(player_left_arm):
+		player_left_arm.rotation.x = -left_cycle * lerpf(0.12, 0.42, gait_amount) - body_lean * 0.35
+		player_left_arm.rotation.z = lerpf(0.08, 0.0, gait_amount) + lateral_lean * 0.5
+	if is_instance_valid(player_right_arm):
+		player_right_arm.rotation.x = -right_cycle * lerpf(0.12, 0.42, gait_amount) - body_lean * 0.35
+		player_right_arm.rotation.z = lerpf(-0.08, 0.0, gait_amount) + lateral_lean * 0.5
+	if is_instance_valid(player_torso):
+		player_torso.rotation.x = body_lean + sin(gait_phase * 2.0) * 0.018 * gait_amount
+		player_torso.rotation.z = lateral_lean + sin(gait_phase) * 0.018 * gait_amount
+	if is_instance_valid(player_head):
+		player_head.rotation.x = -body_lean * 0.35
+		player_head.rotation.z = -lateral_lean * 0.45
+	# Small vertical movement follows the gait, but vanishes at rest.
+	var body_bob := absf(sin(gait_phase * 2.0)) * 0.035 * gait_amount
+	player.position.y = lerpf(player.position.y, 0.15 + body_bob, minf(delta * 12.0, 1.0))
 	_update_ball_dribble(delta)
 
 func _move_extra_players(delta: float) -> void:
