@@ -277,6 +277,23 @@ func _build_stadium() -> void:
 		var x := -FIELD_X * 0.5 + i * FIELD_X / 23.0
 		_box(self, Vector3(2.8, 0.85, 0.18), Vector3(x, 0.5, -FIELD_Z * 0.5 - 0.55), ad_colors[i % ad_colors.size()])
 		_box(self, Vector3(2.8, 0.85, 0.18), Vector3(x, 0.5, FIELD_Z * 0.5 + 0.55), ad_colors[(i + 1) % ad_colors.size()])
+	# Bright continuous LED ribbons and structural ribs give the bowl depth.
+	for side in [-1.0, 1.0]:
+		for tier in range(4):
+			var fascia_x := side * (FIELD_X * 0.5 + 3.2 + float(tier) * 4.4)
+			_box(self, Vector3(0.22, 0.24, FIELD_Z + 18.0 + float(tier) * 5.0), Vector3(fascia_x, 1.72 + float(tier) * 1.45, 0), Color(0.025, 0.38, 0.52))
+			for rib in range(9):
+				var rib_z := -FIELD_Z * 0.5 + float(rib) * FIELD_Z / 8.0
+				_box(self, Vector3(0.28, 0.5, 0.42), Vector3(fascia_x, 2.15 + float(tier) * 1.45, rib_z), Color(0.42, 0.48, 0.55))
+	for end in [-1.0, 1.0]:
+		for tier in range(4):
+			var fascia_z := end * (FIELD_Z * 0.5 + 3.2 + float(tier) * 4.4)
+			_box(self, Vector3(FIELD_X + 18.0 + float(tier) * 5.0, 0.24, 0.22), Vector3(0, 1.72 + float(tier) * 1.45, fascia_z), Color(0.025, 0.38, 0.52))
+	# Roof beams and corner pylons make the upper structure read as one venue.
+	for side in [-1.0, 1.0]:
+		for end in [-1.0, 1.0]:
+			_box(self, Vector3(1.0, 18.0, 1.0), Vector3(side * 61.0, 8.0, end * 83.0), Color(0.13, 0.17, 0.22))
+			_box(self, Vector3(18.0, 0.55, 1.0), Vector3(side * 51.0, 15.0, end * 82.0), Color(0.23, 0.28, 0.34))
 	_build_crowd()
 
 func _build_goals() -> void:
@@ -485,7 +502,7 @@ func _build_opponents() -> void:
 
 func _build_ball() -> void:
 	ball = RigidBody3D.new()
-	ball.position = Vector3(0, 0.65, 24)
+	ball.position = Vector3(0, 0.12, 27.2)
 	ball.mass = 0.43
 	ball.linear_damp = 0.65
 	ball.angular_damp = 0.5
@@ -636,7 +653,7 @@ func _reset_ball() -> void:
 	ball.freeze = true
 	ball.linear_velocity = Vector3.ZERO
 	ball.angular_velocity = Vector3.ZERO
-	ball.global_position = Vector3(0, 0.65, 24)
+	ball.global_position = Vector3(0, 0.12, 27.2)
 	ball.freeze = false
 
 func _set_message(value: String) -> void:
