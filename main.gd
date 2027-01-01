@@ -12,6 +12,8 @@ class VirtualJoystick extends Control:
 	signal vector_changed(value: Vector2)
 	var value := Vector2.ZERO
 	var active := false
+	var active_touch_index := -1
+	var mouse_active := false
 	var knob_position := Vector2.ZERO
 	var radius := 68.0
 	func _ready() -> void:
@@ -19,35 +21,42 @@ class VirtualJoystick extends Control:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		knob_position = size * 0.5
 		queue_redraw()
+	func _event_local_position(point: Vector2) -> Vector2:
+		# Screen touch/drag coordinates are viewport coordinates. Convert them
+		# through the Control canvas transform before calculating the stick.
+		return get_global_transform_with_canvas().affine_inverse() * point
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
-			active = event.pressed
-			if active:
-				_update_stick(event.position)
-			else:
+			if event.pressed and not active:
+				active = true
+				active_touch_index = event.index
+				_update_stick(_event_local_position(event.position))
+			elif not event.pressed and active and event.index == active_touch_index:
 				_reset_stick()
-		elif event is InputEventScreenDrag and active:
-			_update_stick(event.position)
+		elif event is InputEventScreenDrag and active and event.index == active_touch_index:
+			_update_stick(_event_local_position(event.position))
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			active = event.pressed
-			if active:
-				_update_stick(event.position)
+			mouse_active = event.pressed
+			if mouse_active:
+				active = true
+				_update_stick(get_local_mouse_position())
 			else:
 				_reset_stick()
-		elif event is InputEventMouseMotion and active:
-			_update_stick(event.position)
+		elif event is InputEventMouseMotion and mouse_active:
+			_update_stick(get_local_mouse_position())
 	func _reset_stick() -> void:
+		active = false
+		active_touch_index = -1
+		mouse_active = false
 		value = Vector2.ZERO
 		knob_position = size * 0.5
 		vector_changed.emit(value)
 		queue_redraw()
 	func _update_stick(point: Vector2) -> void:
-		# In _gui_input, event.position is already local to this Control.
-		# Keep the knob centered and clamp equally in every direction.
 		var offset := point - size * 0.5
 		if offset.length() > radius:
 			offset = offset.normalized() * radius
-		if offset.length() < 8.0:
+		if offset.length() < 7.0:
 			offset = Vector2.ZERO
 		knob_position = size * 0.5 + offset
 		value = (offset / radius).limit_length(1.0)
