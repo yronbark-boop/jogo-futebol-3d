@@ -139,8 +139,9 @@ func _physics_process(delta: float) -> void:
 		var focus_z := lerpf(player.global_position.z, ball.global_position.z, 0.42)
 		var focus := Vector3(0.0, 1.0, focus_z)
 		var camera_position := Vector3(54.0, 27.0, focus_z + 4.0)
-		var distance_scale := [0.72, 1.0, 1.42][camera_mode]
-		var desired := focus + (camera_position - focus) * distance_scale
+		var safe_camera_mode: int = clampi(camera_mode, 0, 2)
+		var distance_scale: float = [0.72, 1.0, 1.42][safe_camera_mode]
+		var desired: Vector3 = focus + (camera_position - focus) * distance_scale
 		camera.global_position = camera.global_position.lerp(desired, minf(delta * 4.2, 1.0))
 		camera.fov = [40.0, 46.0, 54.0][camera_mode]
 		camera.look_at(focus, Vector3.UP)
