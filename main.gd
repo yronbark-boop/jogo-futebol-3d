@@ -129,6 +129,7 @@ func _physics_process(delta: float) -> void:
 		if kickoff_timer <= 0.0:
 			_reset_ball()
 	_move_player(delta)
+	_move_extra_players(delta)
 	if dribble_cooldown > 0.0:
 		dribble_cooldown -= delta
 	if shoot_requested:
@@ -289,9 +290,9 @@ func _build_field() -> void:
 
 func _make_grass_texture() -> Texture2D:
 	# A generated high-resolution grass texture keeps the APK self-contained.
-	var image := Image.create(1024, 2048, false, Image.FORMAT_RGBA8)
-	for y in range(2048):
-		for x in range(1024):
+	var image := Image.create(512, 1024, false, Image.FORMAT_RGBA8)
+	for y in range(1024):
+		for x in range(512):
 			var stripe := 1.0 if int(y / 256) % 2 == 0 else 0.88
 			var grain := float((x * 17 + y * 31 + (x * y) % 19) % 37) / 37.0
 			var blade := float((x * 13 + y * 7) % 11) / 11.0
@@ -530,15 +531,15 @@ func _build_crowd() -> void:
 	var colors: Array[Color] = []
 	var palette := [Color(0.8, 0.12, 0.1), Color(0.92, 0.9, 0.78), Color(0.08, 0.22, 0.55), Color(0.12, 0.48, 0.3), Color(0.12, 0.13, 0.16), Color(0.85, 0.55, 0.12)]
 	for side in [-1.0, 1.0]:
-		for tier in range(5):
-			for seat in range(88):
-				var z: float = -FIELD_Z * 0.5 - 5.0 + float(seat) * (FIELD_Z + 10.0) / 87.0
+		for tier in range(3):
+			for seat in range(52):
+				var z: float = -FIELD_Z * 0.5 - 5.0 + float(seat) * (FIELD_Z + 10.0) / 51.0
 				positions.append(Vector3(side * (FIELD_X * 0.5 + 2.6 + tier * 4.4), 1.25 + tier * 1.45, z))
 				colors.append(palette[randi() % palette.size()])
 	for end in [-1.0, 1.0]:
-		for tier in range(4):
-			for seat in range(62):
-				var x: float = -FIELD_X * 0.5 - 5.0 + float(seat) * (FIELD_X + 10.0) / 61.0
+		for tier in range(2):
+			for seat in range(38):
+				var x: float = -FIELD_X * 0.5 - 5.0 + float(seat) * (FIELD_X + 10.0) / 37.0
 				positions.append(Vector3(x, 1.25 + tier * 1.45, end * (FIELD_Z * 0.5 + 2.6 + tier * 4.4)))
 				colors.append(palette[randi() % palette.size()])
 	var crowd := MultiMesh.new()
@@ -669,7 +670,7 @@ func _build_ui() -> void:
 	shoot.anchor_right = 1.0
 	shoot.anchor_top = 1.0
 	shoot.anchor_bottom = 1.0
-	shoot.pressed.connect(func(): shoot_requested = true)
+	shoot.button_up.connect(func(): shoot_requested = true)
 	layer.add_child(shoot)
 	var sprint := _make_round_button("CORRER", 86.0, 15)
 	sprint.position = Vector2(-370, -112)
@@ -787,6 +788,21 @@ func _move_player(delta: float) -> void:
 		if is_instance_valid(player_right_arm):
 			player_right_arm.rotation.x = lerpf(player_right_arm.rotation.x, 0.0, delta * 8.0)
 	_update_ball_dribble(delta)
+
+func _move_extra_players(delta: float) -> void:
+	for i in range(extra_players.size()):
+		var p := extra_players[i]
+		if not is_instance_valid(p):
+			continue
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var target := ball.global_position + Vector3(side * 5.0, 0.0, 5.0 if i % 3 == 0 else -5.0)
+		target.x = clampf(target.x, -FIELD_X * 0.5 + 2.0, FIELD_X * 0.5 - 2.0)
+		target.z = clampf(target.z, -FIELD_Z * 0.5 + 2.0, FIELD_Z * 0.5 - 2.0)
+		var movement := target - p.global_position
+		movement.y = 0.0
+		if movement.length() > 0.6:
+			p.global_position += movement.normalized() * minf(4.2 * delta, movement.length())
+			p.rotation.y = lerp_angle(p.rotation.y, atan2(movement.x, movement.z), delta * 5.0)
 
 func _update_ball_dribble(delta: float) -> void:
 	if not is_instance_valid(ball) or ball.freeze:
