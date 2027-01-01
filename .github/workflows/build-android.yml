@@ -14,15 +14,33 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Prepare Android signing
+      - name: Prepare Android environment
         run: |
+          set -eu
           mkdir -p "$HOME/.android"
           keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          JAVA_BIN="$(readlink -f "$(command -v javac)")"
+          JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
+          echo "JAVA_HOME=$JAVA_HOME"
+          echo "ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/android-sdk}}"
+          test -x "$JAVA_HOME/bin/java"
+          test -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+
+      - name: Install Godot Android export templates
+        run: |
+          set -eu
+          mkdir -p /tmp/godot-templates "$HOME/.local/share/godot/export_templates/4.3.stable"
+          curl -L --fail --retry 3 -o /tmp/godot-templates/templates.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -o /tmp/godot-templates/templates.tpz -d /tmp/godot-templates/unpacked
+          cp /tmp/godot-templates/unpacked/templates/android_debug.apk "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
+          cp /tmp/godot-templates/unpacked/templates/android_release.apk "$HOME/.local/share/godot/export_templates/4.3.stable/android_release.apk"
+          ls -lh "$HOME/.local/share/godot/export_templates/4.3.stable/"
 
       - name: Prepare export
         run: |
           mkdir -p build
-          cat > export_presets.cfg <<'EOF'
+          cat > export_presets.cfg <<EOF
           [preset.0]
           name="Android"
           platform="Android"
@@ -62,9 +80,14 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path . --quit
 
-      - name: Verify Android export templates
+      - name: Export APK
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+          ANDROID_HOME: /opt/android-sdk
+          ANDROID_SDK_ROOT: /opt/android-sdk
         run: |
           godot --headless --path . --export-debug "Android" build/JogoFutebol.apk
+          test -s build/JogoFutebol.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
