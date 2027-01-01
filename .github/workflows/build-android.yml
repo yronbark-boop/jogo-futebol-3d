@@ -59,14 +59,12 @@ jobs:
           screen/immersive_mode=true
           EOF
 
-      - name: Install Android export template
-        run: godot --headless --editor --install-android-build-template
-
       - name: Import project
         run: godot --headless --editor --path . --quit
 
-      - name: Export APK
-        run: godot --headless --path . --export-debug "Android" build/JogoFutebol.apk
+      - name: Verify Android export templates
+        run: |
+          godot --headless --path . --export-debug "Android" build/JogoFutebol.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
