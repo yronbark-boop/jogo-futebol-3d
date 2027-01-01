@@ -2,10 +2,13 @@ extends Node3D
 
 const FIELD_X := 72.0
 const FIELD_Z := 110.0
-const PLAYER_SPEED := 8.0
+const WALK_SPEED := 5.2
+const RUN_SPEED := 9.0
+const SPRINT_SPEED := 12.0
 const BALL_PUSH := 11.0
 const BALL_PASS_PUSH := 7.5
 const BALL_LIFT := 2.4
+const BALL_RADIUS := 0.22
 
 class VirtualJoystick extends Control:
 	signal vector_changed(value: Vector2)
@@ -71,7 +74,20 @@ class VirtualJoystick extends Control:
 var player: CharacterBody3D
 var player_left_leg: Node3D
 var player_right_leg: Node3D
+var player_left_arm: Node3D
+var player_right_arm: Node3D
 var animation_clock := 0.0
+var sprint_pressed := false
+var sprint_level := 1
+var camera_mode := 1
+var camera_buttons: Array[Button] = []
+var extra_players: Array[Node3D] = []
+var extra_player_count := 0
+var kick_drag_start := Vector2.ZERO
+var kick_drag_active := false
+var kick_drag_vector := Vector2.ZERO
+var shot_power := 1.0
+var dribble_cooldown := 0.0
 var ball: RigidBody3D
 var camera: Camera3D
 var hud_label: Label
@@ -82,6 +98,7 @@ var joystick_input := Vector2.ZERO
 var score := [0, 0]
 var message_time := 0.0
 var kickoff_timer := 0.0
+var player_direction := Vector3(0, 0, -1)
 
 func _ready() -> void:
 	_build_world()
@@ -100,6 +117,8 @@ func _physics_process(delta: float) -> void:
 		if kickoff_timer <= 0.0:
 			_reset_ball()
 	_move_player(delta)
+	if dribble_cooldown > 0.0:
+		dribble_cooldown -= delta
 	if shoot_requested:
 		_shoot_ball()
 		shoot_requested = false
@@ -115,8 +134,10 @@ func _physics_process(delta: float) -> void:
 		var focus_z := lerpf(player.global_position.z, ball.global_position.z, 0.42)
 		var focus := Vector3(0.0, 1.0, focus_z)
 		var camera_position := Vector3(54.0, 27.0, focus_z + 4.0)
-		camera.global_position = camera.global_position.lerp(camera_position, minf(delta * 3.0, 1.0))
-		camera.fov = 46.0
+		var distance_scale := [0.72, 1.0, 1.42][camera_mode]
+		var desired := focus + (camera_position - focus) * distance_scale
+		camera.global_position = camera.global_position.lerp(desired, minf(delta * 4.2, 1.0))
+		camera.fov = [40.0, 46.0, 54.0][camera_mode]
 		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
@@ -306,8 +327,8 @@ func _build_stadium() -> void:
 	var ad_colors := [Color(0.02, 0.32, 0.42), Color(0.82, 0.16, 0.06), Color(0.88, 0.72, 0.12)]
 	for i in range(24):
 		var x := -FIELD_X * 0.5 + i * FIELD_X / 23.0
-		_box(self, Vector3(2.8, 0.85, 0.18), Vector3(x, 0.5, -FIELD_Z * 0.5 - 0.55), ad_colors[i % ad_colors.size()])
-		_box(self, Vector3(2.8, 0.85, 0.18), Vector3(x, 0.5, FIELD_Z * 0.5 + 0.55), ad_colors[(i + 1) % ad_colors.size()])
+		_box(self, Vector3(2.8, 0.85, 0.18), Vector3(x, 0.5, -FIELD_Z * 0.5 - 4.8), ad_colors[i % ad_colors.size()])
+		_box(self, Vector3(2.8, 0.85, 0.18), Vector3(x, 0.5, FIELD_Z * 0.5 + 4.8), ad_colors[(i + 1) % ad_colors.size()])
 	# Bright continuous LED ribbons and structural ribs give the bowl depth.
 	for side in [-1.0, 1.0]:
 		for tier in range(4):
@@ -351,7 +372,7 @@ func _build_goals() -> void:
 
 func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> void:
 	# Keep the complete procedural model close to real footballer proportions.
-	parent.scale = Vector3(0.72, 0.72, 0.72)
+	parent.scale = Vector3(0.82, 0.82, 0.82)
 	# Layered footballer with kit details.
 	var body_mat := _mat(shirt, 0.62)
 	var shorts_mat := _mat(shorts, 0.72)
@@ -405,6 +426,11 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 		var leg_pivot := Node3D.new()
 		leg_pivot.position = Vector3(side_sign * 0.2, 0.88, 0.0)
 		parent.add_child(leg_pivot)
+		if parent == player:
+			if side_sign < 0.0:
+				player_left_arm = leg_pivot
+			else:
+				player_right_arm = leg_pivot
 		var leg := MeshInstance3D.new()
 		var leg_mesh := CapsuleMesh.new()
 		leg_mesh.radius = 0.19
@@ -528,16 +554,20 @@ func _build_player() -> void:
 
 func _build_ball() -> void:
 	ball = RigidBody3D.new()
-	ball.position = Vector3(0, 0.12, 27.2)
+	ball.position = Vector3(0, BALL_RADIUS + 0.03, 27.2)
 	ball.mass = 0.43
-	ball.linear_damp = 0.65
-	ball.angular_damp = 0.5
+	ball.linear_damp = 0.12
+	ball.angular_damp = 0.18
+	ball.gravity_scale = 1.0
+	ball.physics_material_override = PhysicsMaterial.new()
+	ball.physics_material_override.bounce = 0.48
+	ball.physics_material_override.friction = 0.72
 	ball.continuous_cd = true
 	add_child(ball)
 	var mesh := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.11
-	sphere.height = 0.22
+	sphere.radius = BALL_RADIUS
+	sphere.height = BALL_RADIUS * 2.0
 	mesh.mesh = sphere
 	mesh.material_override = _mat(Color(0.97, 0.97, 0.91), 0.32)
 	ball.add_child(mesh)
@@ -553,7 +583,7 @@ func _build_ball() -> void:
 		ball.add_child(seam)
 	var collision := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
-	shape.radius = 0.11
+	shape.radius = BALL_RADIUS
 	collision.shape = shape
 	ball.add_child(collision)
 func _build_camera() -> void:
@@ -563,6 +593,25 @@ func _build_camera() -> void:
 	camera.current = true
 	add_child(camera)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
+
+func _make_round_button(text_value: String, diameter: float, font_size: int) -> Button:
+	var b := Button.new()
+	b.text = text_value
+	b.custom_minimum_size = Vector2(diameter, diameter)
+	b.size = Vector2(diameter, diameter)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.035, 0.055, 0.085, 0.88)
+	normal.border_color = Color(0.88, 0.91, 0.96, 0.9)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(int(diameter * 0.5))
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.13, 0.35, 0.56, 0.96)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", normal)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	return b
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -576,7 +625,7 @@ func _build_ui() -> void:
 	hud_label.add_theme_font_size_override("font_size", 22)
 	panel.add_child(hud_label)
 	var hint := Label.new()
-	hint.text = "ANALÓGICO • PASSE • CHUTE"
+	hint.text = "ANALÓGICO • PASSE • CHUTE • CORRER"
 	hint.position = Vector2(20, 82)
 	hint.add_theme_font_size_override("font_size", 15)
 	layer.add_child(hint)
@@ -590,28 +639,92 @@ func _build_ui() -> void:
 	joystick.radius = 72.0
 	joystick.vector_changed.connect(func(value: Vector2): joystick_input = value)
 	layer.add_child(joystick)
-	var pass_button := Button.new()
-	pass_button.text = "PASSE"
-	pass_button.position = Vector2(-300, -112)
-	pass_button.size = Vector2(126, 76)
+	var pass_button := _make_round_button("PASSE", 92.0, 17)
+	pass_button.position = Vector2(-270, -122)
 	pass_button.anchor_left = 1.0
 	pass_button.anchor_right = 1.0
 	pass_button.anchor_top = 1.0
 	pass_button.anchor_bottom = 1.0
-	pass_button.add_theme_font_size_override("font_size", 21)
 	pass_button.pressed.connect(func(): pass_requested = true)
 	layer.add_child(pass_button)
-	var shoot := Button.new()
-	shoot.text = "CHUTE"
-	shoot.position = Vector2(-158, -132)
-	shoot.size = Vector2(138, 92)
+	var shoot := _make_round_button("CHUTE", 112.0, 19)
+	shoot.position = Vector2(-142, -132)
 	shoot.anchor_left = 1.0
 	shoot.anchor_right = 1.0
 	shoot.anchor_top = 1.0
 	shoot.anchor_bottom = 1.0
-	shoot.add_theme_font_size_override("font_size", 23)
 	shoot.pressed.connect(func(): shoot_requested = true)
 	layer.add_child(shoot)
+	var sprint := _make_round_button("CORRER", 86.0, 15)
+	sprint.position = Vector2(-370, -112)
+	sprint.anchor_left = 1.0
+	sprint.anchor_right = 1.0
+	sprint.anchor_top = 1.0
+	sprint.anchor_bottom = 1.0
+	sprint.button_down.connect(func(): sprint_pressed = true)
+	sprint.button_up.connect(func(): sprint_pressed = false)
+	layer.add_child(sprint)
+	var cam_label := Label.new()
+	cam_label.text = "CÂMERA"
+	cam_label.position = Vector2(18, 118)
+	cam_label.add_theme_font_size_override("font_size", 14)
+	layer.add_child(cam_label)
+	for i in range(3):
+		var cam_button := Button.new()
+		cam_button.text = ["PERTO", "MÉDIO", "LONGE"][i]
+		cam_button.position = Vector2(18 + i * 92, 145)
+		cam_button.size = Vector2(84, 42)
+		cam_button.pressed.connect(_set_camera_mode.bind(i))
+		layer.add_child(cam_button)
+		camera_buttons.append(cam_button)
+	_set_camera_mode(1)
+	var team_label := Label.new()
+	team_label.text = "JOGADORES EXTRAS: 0"
+	team_label.position = Vector2(18, 198)
+	team_label.name = "TeamCountLabel"
+	layer.add_child(team_label)
+	var add_team := Button.new()
+	add_team.text = "+ JOGADORES"
+	add_team.position = Vector2(18, 225)
+	add_team.size = Vector2(145, 42)
+	add_team.pressed.connect(_add_extra_players)
+	layer.add_child(add_team)
+	var remove_team := Button.new()
+	remove_team.text = "- JOGADORES"
+	remove_team.position = Vector2(170, 225)
+	remove_team.size = Vector2(145, 42)
+	remove_team.pressed.connect(_remove_extra_players)
+	layer.add_child(remove_team)
+
+func _set_camera_mode(mode: int) -> void:
+	camera_mode = clampi(mode, 0, 2)
+	for i in range(camera_buttons.size()):
+		camera_buttons[i].modulate = Color(0.45, 0.82, 1.0) if i == camera_mode else Color.WHITE
+
+func _add_extra_players() -> void:
+	if extra_player_count >= 10:
+		return
+	extra_player_count += 1
+	var p := Node3D.new()
+	var is_blue := extra_player_count % 2 == 1
+	p.position = Vector3(-12.0 if is_blue else 12.0, 0.15, 15.0 - extra_player_count * 2.5)
+	add_child(p)
+	_make_human(p, Color(0.15, 0.35, 0.92) if is_blue else Color(0.82, 0.12, 0.10), Color(0.045, 0.055, 0.075), Color(0.68, 0.46, 0.32))
+	extra_players.append(p)
+	_update_team_count()
+
+func _remove_extra_players() -> void:
+	if extra_players.is_empty():
+		return
+	var p: Node3D = extra_players.pop_back()
+	p.queue_free()
+	extra_player_count = extra_players.size()
+	_update_team_count()
+
+func _update_team_count() -> void:
+	var label := get_node_or_null("CanvasLayer/TeamCountLabel")
+	if label is Label:
+		label.text = "JOGADORES EXTRAS: " + str(extra_player_count)
 
 func _move_player(delta: float) -> void:
 	var input_direction := joystick_input
@@ -622,9 +735,12 @@ func _move_player(delta: float) -> void:
 	# screen-right follows the pitch length (negative Z), screen-up moves
 	# across the pitch toward the far touchline (negative X).
 	var direction := Vector3(input_direction.y, 0.0, -input_direction.x).limit_length(1.0)
-	var target_velocity := direction * PLAYER_SPEED
-	player.velocity.x = move_toward(player.velocity.x, target_velocity.x, PLAYER_SPEED * 7.0 * delta)
-	player.velocity.z = move_toward(player.velocity.z, target_velocity.z, PLAYER_SPEED * 7.0 * delta)
+	var active_speed := WALK_SPEED if not sprint_pressed else (RUN_SPEED if sprint_level == 1 else SPRINT_SPEED)
+	var target_velocity := direction * active_speed
+	player.velocity.x = move_toward(player.velocity.x, target_velocity.x, active_speed * 8.0 * delta)
+	player.velocity.z = move_toward(player.velocity.z, target_velocity.z, active_speed * 8.0 * delta)
+	if direction.length() > 0.1:
+		player_direction = direction.normalized()
 	player.velocity.y -= 24.0 * delta
 	player.move_and_slide()
 	player.position.x = clampf(player.position.x, -FIELD_X * 0.5 + 0.8, FIELD_X * 0.5 - 0.8)
@@ -632,12 +748,16 @@ func _move_player(delta: float) -> void:
 	if direction.length() > 0.1:
 		var target_rotation := atan2(direction.x, direction.z)
 		player.rotation.y = lerp_angle(player.rotation.y, target_rotation, minf(delta * 14.0, 1.0))
-		animation_clock += delta * (8.0 + direction.length() * 5.0)
-		var stride := sin(animation_clock) * 0.62 * direction.length()
+		animation_clock += delta * (7.0 + active_speed * 0.9)
+		var stride := sin(animation_clock) * (0.42 if not sprint_pressed else 0.78) * direction.length()
 		if is_instance_valid(player_left_leg):
 			player_left_leg.rotation.x = stride
 		if is_instance_valid(player_right_leg):
 			player_right_leg.rotation.x = -stride
+		if is_instance_valid(player_left_arm):
+			player_left_arm.rotation.x = -stride * 0.72
+		if is_instance_valid(player_right_arm):
+			player_right_arm.rotation.x = stride * 0.72
 		player.position.y = 0.15 + absf(sin(animation_clock * 2.0)) * 0.045 * direction.length()
 	else:
 		animation_clock = 0.0
@@ -646,14 +766,46 @@ func _move_player(delta: float) -> void:
 		if is_instance_valid(player_right_leg):
 			player_right_leg.rotation.x = lerpf(player_right_leg.rotation.x, 0.0, minf(delta * 10.0, 1.0))
 		player.position.y = lerpf(player.position.y, 0.15, minf(delta * 8.0, 1.0))
+		if is_instance_valid(player_left_arm):
+			player_left_arm.rotation.x = lerpf(player_left_arm.rotation.x, 0.0, delta * 8.0)
+		if is_instance_valid(player_right_arm):
+			player_right_arm.rotation.x = lerpf(player_right_arm.rotation.x, 0.0, delta * 8.0)
+	_update_ball_dribble(delta)
+
+func _update_ball_dribble(delta: float) -> void:
+	if not is_instance_valid(ball) or ball.freeze:
+		return
+	var to_ball := ball.global_position - player.global_position
+	var horizontal := Vector3(to_ball.x, 0.0, to_ball.z)
+	if horizontal.length() < 1.75 and horizontal.length() > 0.35 and dribble_cooldown <= 0.0 and joystick_input.length() > 0.15:
+		var desired := player.global_position + player_direction * 1.05
+		desired.y = BALL_RADIUS + 0.03
+		var correction := Vector3(desired.x - ball.global_position.x, 0.0, desired.z - ball.global_position.z)
+		ball.apply_central_force(correction * 15.0 - ball.linear_velocity * 1.7)
+		if correction.length() > 0.75:
+			ball.apply_central_impulse(player_direction * 0.22)
+		ball.angular_velocity = Vector3(player_direction.z, 0.0, -player_direction.x) * ball.linear_velocity.length() * 1.8
 
 func _shoot_ball() -> void:
 	var distance := player.global_position.distance_to(ball.global_position)
 	if distance > 3.2:
 		_set_message("Chegue mais perto da bola!")
 		return
-	var forward := Vector3(sin(player.rotation.y), 0.12, cos(player.rotation.y))
-	ball.apply_central_impulse(forward.normalized() * BALL_PUSH + Vector3.UP * BALL_LIFT)
+	var forward := Vector3(sin(player.rotation.y), 0.0, cos(player.rotation.y))
+	var drag := kick_drag_vector
+	var curve := 0.0
+	var power := shot_power
+	if drag.length() > 20.0:
+		if drag.y > 18.0:
+			curve = -0.8
+		elif drag.y < -18.0:
+			power = 1.55
+	var impulse := forward.normalized() * BALL_PUSH * power + Vector3.UP * BALL_LIFT * (0.8 + power * 0.35)
+	ball.apply_central_impulse(impulse)
+	if absf(curve) > 0.01:
+		ball.apply_central_impulse(Vector3(-forward.z, 0.0, forward.x) * curve * 2.8)
+	dribble_cooldown = 0.45
+	kick_drag_vector = Vector2.ZERO
 	_set_message("CHUTE!")
 
 func _pass_ball() -> void:
@@ -662,6 +814,7 @@ func _pass_ball() -> void:
 		return
 	var forward := Vector3(sin(player.rotation.y), 0.035, cos(player.rotation.y))
 	ball.apply_central_impulse(forward.normalized() * BALL_PASS_PUSH)
+	dribble_cooldown = 0.35
 	_set_message("PASSE!")
 
 func _on_goal_entered(body: Node3D, z_side: float) -> void:
@@ -683,7 +836,7 @@ func _reset_ball() -> void:
 	ball.freeze = true
 	ball.linear_velocity = Vector3.ZERO
 	ball.angular_velocity = Vector3.ZERO
-	ball.global_position = Vector3(0, 0.12, 27.2)
+	ball.global_position = Vector3(0, BALL_RADIUS + 0.03, 27.2)
 	ball.freeze = false
 
 func _set_message(value: String) -> void:
