@@ -1,7 +1,7 @@
 extends Node3D
 
-const FIELD_X := 24.0
-const FIELD_Z := 38.0
+const FIELD_X := 68.0
+const FIELD_Z := 105.0
 const PLAYER_SPEED := 8.0
 const AI_SPEED := 5.2
 const BALL_PUSH := 11.0
@@ -47,12 +47,10 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(camera) and is_instance_valid(player) and is_instance_valid(ball):
 		# Broadcast-style sideline camera: elevated, looking across the pitch,
 		# never attached behind the controlled footballer.
-		var focus := (player.global_position + ball.global_position) * 0.5
-		focus.y = 0.0
-		focus.z = clampf(focus.z, -FIELD_Z * 0.5 + 5.0, FIELD_Z * 0.5 - 5.0)
-		var camera_position := focus + Vector3(43.0, 25.0, 0.0)
-		camera.position = camera.position.lerp(camera_position, delta * 1.8)
-		camera.look_at(focus + Vector3(0.0, 0.0, 0.0), Vector3.UP)
+		var focus := Vector3(0.0, 0.0, 0.0)
+		var camera_position := focus + Vector3(112.0, 88.0, 0.0)
+		camera.position = camera.position.lerp(camera_position, delta * 1.2)
+		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
 
@@ -106,30 +104,45 @@ func _solid_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> St
 	return body
 
 func _build_field() -> void:
-	# The playing surface is a real StaticBody3D with a matching collision shape.
-	_solid_box(self, Vector3(FIELD_X, 0.35, FIELD_Z), Vector3(0, -0.2, 0), Color(0.08, 0.39, 0.17))
-	for i in range(8):
-		var stripe_color := Color(0.1, 0.43, 0.19) if i % 2 == 0 else Color(0.08, 0.37, 0.15)
-		_box(self, Vector3(FIELD_X - 0.08, 0.012, FIELD_Z / 8.0), Vector3(0, -0.018, -FIELD_Z / 2.0 + FIELD_Z / 16.0 + i * FIELD_Z / 8.0), stripe_color)
-	var white := Color(0.94, 0.96, 0.9)
-	_box(self, Vector3(FIELD_X, 0.025, 0.12), Vector3(0, 0.0, 0), white)
-	_box(self, Vector3(0.12, 0.025, FIELD_Z), Vector3(-FIELD_X / 2.0, 0.0, 0), white)
-	_box(self, Vector3(0.12, 0.025, FIELD_Z), Vector3(FIELD_X / 2.0, 0.0, 0), white)
-	_box(self, Vector3(FIELD_X, 0.025, 0.12), Vector3(0, 0.0, -FIELD_Z / 2.0), white)
-	_box(self, Vector3(FIELD_X, 0.025, 0.12), Vector3(0, 0.0, FIELD_Z / 2.0), white)
-	_box(self, Vector3(16, 0.025, 0.12), Vector3(0, 0.01, -FIELD_Z / 2.0 + 5.5), white)
-	_box(self, Vector3(16, 0.025, 0.12), Vector3(0, 0.01, FIELD_Z / 2.0 - 5.5), white)
-	_box(self, Vector3(0.12, 0.025, 5.5), Vector3(-8, 0.01, -FIELD_Z / 2.0 + 2.75), white)
-	_box(self, Vector3(0.12, 0.025, 5.5), Vector3(8, 0.01, -FIELD_Z / 2.0 + 2.75), white)
-	_box(self, Vector3(0.12, 0.025, 5.5), Vector3(-8, 0.01, FIELD_Z / 2.0 - 2.75), white)
-	_box(self, Vector3(0.12, 0.025, 5.5), Vector3(8, 0.01, FIELD_Z / 2.0 - 2.75), white)
+	# Full-size professional pitch: 105 m long x 68 m wide.
+	_solid_box(self, Vector3(FIELD_X, 0.35, FIELD_Z), Vector3(0, -0.2, 0), Color(0.055, 0.31, 0.12))
+	for i in range(10):
+		var stripe_color := Color(0.10, 0.39, 0.15) if i % 2 == 0 else Color(0.075, 0.34, 0.13)
+		_box(self, Vector3(FIELD_X - 0.08, 0.012, FIELD_Z / 10.0), Vector3(0, -0.018, -FIELD_Z / 2.0 + FIELD_Z / 20.0 + i * FIELD_Z / 10.0), stripe_color)
+	var white := Color(0.96, 0.97, 0.92)
+	# Touchlines and goal lines.
+	_box(self, Vector3(FIELD_X, 0.035, 0.12), Vector3(0, 0.0, 0), white)
+	_box(self, Vector3(0.12, 0.035, FIELD_Z), Vector3(-FIELD_X / 2.0, 0.0, 0), white)
+	_box(self, Vector3(0.12, 0.035, FIELD_Z), Vector3(FIELD_X / 2.0, 0.0, 0), white)
+	_box(self, Vector3(FIELD_X, 0.035, 0.12), Vector3(0, 0.0, -FIELD_Z / 2.0), white)
+	_box(self, Vector3(FIELD_X, 0.035, 0.12), Vector3(0, 0.0, FIELD_Z / 2.0), white)
+	# Penalty areas: 40.32 m wide and 16.5 m deep; goal areas: 18.32 x 5.5 m.
+	for end in [-1.0, 1.0]:
+		var goal_z := end * FIELD_Z * 0.5
+		var penalty_inner_z := goal_z - end * 16.5
+		var goal_inner_z := goal_z - end * 5.5
+		_box(self, Vector3(40.32, 0.035, 0.12), Vector3(0, 0.015, penalty_inner_z), white)
+		_box(self, Vector3(0.12, 0.035, 16.5), Vector3(-20.16, 0.015, goal_z - end * 8.25), white)
+		_box(self, Vector3(0.12, 0.035, 16.5), Vector3(20.16, 0.015, goal_z - end * 8.25), white)
+		_box(self, Vector3(18.32, 0.035, 0.12), Vector3(0, 0.02, goal_inner_z), white)
+		_box(self, Vector3(0.12, 0.035, 5.5), Vector3(-9.16, 0.02, goal_z - end * 2.75), white)
+		_box(self, Vector3(0.12, 0.035, 5.5), Vector3(9.16, 0.02, goal_z - end * 2.75), white)
+		var penalty_spot := MeshInstance3D.new()
+		var penalty_mesh := CylinderMesh.new()
+		penalty_mesh.top_radius = 0.13
+		penalty_mesh.bottom_radius = 0.13
+		penalty_mesh.height = 0.025
+		penalty_spot.mesh = penalty_mesh
+		penalty_spot.position = Vector3(0, 0.03, goal_z - end * 11.0)
+		penalty_spot.material_override = _mat(white)
+		add_child(penalty_spot)
 	var spot := MeshInstance3D.new()
 	var spot_mesh := CylinderMesh.new()
-	spot_mesh.top_radius = 0.12
-	spot_mesh.bottom_radius = 0.12
-	spot_mesh.height = 0.02
+	spot_mesh.top_radius = 0.14
+	spot_mesh.bottom_radius = 0.14
+	spot_mesh.height = 0.025
 	spot.mesh = spot_mesh
-	spot.position = Vector3(0, 0.025, 0)
+	spot.position = Vector3(0, 0.03, 0)
 	spot.material_override = _mat(white)
 	add_child(spot)
 	var grass := MeshInstance3D.new()
@@ -145,10 +158,10 @@ func _build_field() -> void:
 	add_child(grass)
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 4.0
-	torus.outer_radius = 4.08
+	torus.inner_radius = 9.05
+	torus.outer_radius = 9.17
 	ring.mesh = torus
-	ring.position = Vector3(0, 0.03, 0)
+	ring.position = Vector3(0, 0.04, 0)
 	ring.rotation.x = PI / 2.0
 	ring.material_override = _mat(white)
 	add_child(ring)
@@ -166,61 +179,66 @@ func _make_grass_texture() -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 func _build_stadium() -> void:
-	# Stadium optimized for mobile: a small number of meshes instead of
-	# hundreds of separate seat nodes during startup.
-	var dark := Color(0.035, 0.055, 0.085)
-	var concrete := Color(0.12, 0.16, 0.2)
-	_box(self, Vector3(34, 0.5, 48), Vector3(0, -0.55, 0), dark)
+	# Larger enclosed professional-style bowl scaled around the 105 x 68 m pitch.
+	var dark := Color(0.018, 0.028, 0.045)
+	var concrete := Color(0.105, 0.135, 0.17)
+	var upper := Color(0.075, 0.105, 0.14)
+	_box(self, Vector3(FIELD_X + 30.0, 0.7, FIELD_Z + 34.0), Vector3(0, -0.65, 0), dark)
+	# Five continuous seating tiers along both touchlines.
 	for side in [-1.0, 1.0]:
 		for tier in range(5):
-			var width := 3.0 + tier * 0.45
-			var y := 0.45 + tier * 0.72
-			var x: float = side * (FIELD_X * 0.5 + 1.8 + float(tier) * 0.42)
-			_box(self, Vector3(width, 0.48, FIELD_Z + 8.0 + tier * 1.8), Vector3(x, y, 0), concrete)
-		_box(self, Vector3(0.22, 5.0, FIELD_Z + 12.0), Vector3(side * 16.2, 3.0, 0), dark)
-		_box(self, Vector3(5.0, 0.22, FIELD_Z + 14.0), Vector3(side * 14.0, 5.5, 0), Color(0.07, 0.1, 0.14))
+			var x: float = side * (FIELD_X * 0.5 + 5.0 + float(tier) * 4.4)
+			var y := 1.0 + float(tier) * 1.45
+			_box(self, Vector3(5.2, 0.85, FIELD_Z + 18.0 + float(tier) * 5.0), Vector3(x, y, 0), concrete if tier < 3 else upper)
+		# Tall rear wall and roof canopy over each long stand.
+		_box(self, Vector3(0.8, 13.0, FIELD_Z + 42.0), Vector3(side * 59.0, 7.0, 0), dark)
+		_box(self, Vector3(15.0, 1.4, FIELD_Z + 48.0), Vector3(side * 52.0, 14.0, 0), upper)
+	# Curved-end stands close the bowl behind both goals.
 	for end in [-1.0, 1.0]:
-		for tier in range(4):
-			var z: float = end * (FIELD_Z * 0.5 + 2.0 + float(tier) * 0.55)
-			var y := 0.45 + tier * 0.72
-			_box(self, Vector3(FIELD_X + 8.0 + tier * 1.8, 0.48, 3.0), Vector3(0, y, z), concrete)
+		for tier in range(5):
+			var z: float = end * (FIELD_Z * 0.5 + 5.0 + float(tier) * 4.4)
+			var y := 1.0 + float(tier) * 1.45
+			_box(self, Vector3(FIELD_X + 18.0 + float(tier) * 5.0, 0.85, 5.2), Vector3(0, y, z), concrete if tier < 3 else upper)
+		_box(self, Vector3(FIELD_X + 48.0, 13.0, 0.8), Vector3(0, 7.0, end * 82.0), dark)
+		_box(self, Vector3(FIELD_X + 54.0, 1.4, 15.0), Vector3(0, 14.0, end * 75.0), upper)
+	# Four high floodlight pylons and visible lamp banks.
 	for side in [-1.0, 1.0]:
 		for end in [-1.0, 1.0]:
-			var tower_pos := Vector3(side * 17.5, 10.0, end * 21.5)
-			_box(self, Vector3(0.45, 20.0, 0.45), tower_pos, Color(0.16, 0.19, 0.22))
-			_box(self, Vector3(2.2, 0.7, 0.35), tower_pos + Vector3(-side * 0.5, 9.6, -end * 0.5), Color(0.9, 0.95, 1.0))
+			var tower_pos := Vector3(side * 59.0, 18.0, end * 73.0)
+			_box(self, Vector3(0.8, 36.0, 0.8), tower_pos, Color(0.13, 0.16, 0.19))
+			_box(self, Vector3(7.0, 1.0, 1.0), tower_pos + Vector3(-side * 1.5, 17.5, -end * 1.5), Color(0.88, 0.93, 1.0))
 			var light := SpotLight3D.new()
-			light.position = tower_pos + Vector3(-side * 0.5, 9.2, -end * 0.5)
+			light.position = tower_pos + Vector3(-side * 1.5, 16.5, -end * 1.5)
 			light.rotation_degrees = Vector3(-65, side * -25, 0)
-			light.light_color = Color(0.78, 0.86, 1.0)
-			light.light_energy = 1.5
-			light.spot_range = 36.0
-			light.spot_angle = 42.0
+			light.light_color = Color(0.82, 0.89, 1.0)
+			light.light_energy = 2.0
+			light.spot_range = 95.0
+			light.spot_angle = 48.0
 			add_child(light)
 	var ad_colors := [Color(0.02, 0.32, 0.42), Color(0.82, 0.16, 0.06), Color(0.88, 0.72, 0.12)]
-	for i in range(12):
-		var x := -FIELD_X * 0.5 + i * FIELD_X / 11.0
-		_box(self, Vector3(1.8, 0.65, 0.12), Vector3(x, 0.45, -FIELD_Z * 0.5 - 0.45), ad_colors[i % ad_colors.size()])
-		_box(self, Vector3(1.8, 0.65, 0.12), Vector3(x, 0.45, FIELD_Z * 0.5 + 0.45), ad_colors[(i + 1) % ad_colors.size()])
+	for i in range(24):
+		var x := -FIELD_X * 0.5 + i * FIELD_X / 23.0
+		_box(self, Vector3(2.8, 0.85, 0.18), Vector3(x, 0.5, -FIELD_Z * 0.5 - 0.55), ad_colors[i % ad_colors.size()])
+		_box(self, Vector3(2.8, 0.85, 0.18), Vector3(x, 0.5, FIELD_Z * 0.5 + 0.55), ad_colors[(i + 1) % ad_colors.size()])
 	_build_crowd()
 
 func _build_goals() -> void:
 	for z_side: float in [-1.0, 1.0]:
-		var z := z_side * (FIELD_Z / 2.0 + 0.9)
-		var goal_color := Color(0.95, 0.95, 0.9)
-		_box(self, Vector3(0.18, 2.5, 0.18), Vector3(-3.2, 1.25, z), goal_color)
-		_box(self, Vector3(0.18, 2.5, 0.18), Vector3(3.2, 1.25, z), goal_color)
-		_box(self, Vector3(6.4, 0.18, 0.18), Vector3(0, 2.5, z), goal_color)
-		_box(self, Vector3(6.4, 2.5, 0.06), Vector3(0, 1.25, z + z_side * 0.8), Color(0.7, 0.82, 0.85, 0.25))
-		for net_x in range(1, 13):
-			_box(self, Vector3(0.025, 2.45, 0.025), Vector3(-3.1 + net_x * 0.52, 1.25, z + z_side * 0.78), Color(0.78, 0.86, 0.88, 0.55))
+		var z := z_side * (FIELD_Z / 2.0 + 1.0)
+		var goal_color := Color(0.97, 0.97, 0.93)
+		_box(self, Vector3(0.12, 2.44, 0.12), Vector3(-3.66, 1.22, z), goal_color)
+		_box(self, Vector3(0.12, 2.44, 0.12), Vector3(3.66, 1.22, z), goal_color)
+		_box(self, Vector3(7.32, 0.12, 0.12), Vector3(0, 2.44, z), goal_color)
+		_box(self, Vector3(7.32, 2.44, 0.06), Vector3(0, 1.22, z + z_side * 1.0), Color(0.7, 0.82, 0.85, 0.22))
+		for net_x in range(1, 15):
+			_box(self, Vector3(0.025, 2.4, 0.025), Vector3(-3.6 + net_x * 0.48, 1.22, z + z_side * 0.98), Color(0.78, 0.86, 0.88, 0.55))
 		for net_y in range(1, 6):
-			_box(self, Vector3(6.3, 0.025, 0.025), Vector3(0, net_y * 0.4, z + z_side * 0.78), Color(0.78, 0.86, 0.88, 0.55))
+			_box(self, Vector3(7.2, 0.025, 0.025), Vector3(0, net_y * 0.4, z + z_side * 0.98), Color(0.78, 0.86, 0.88, 0.55))
 		var goal_area := Area3D.new()
-		goal_area.position = Vector3(0, 1.1, z_side * (FIELD_Z / 2.0 + 0.55))
+		goal_area.position = Vector3(0, 1.1, z_side * (FIELD_Z / 2.0 + 0.75))
 		var goal_shape := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(6.1, 2.2, 1.2)
+		shape.size = Vector3(7.5, 2.3, 1.5)
 		goal_shape.shape = shape
 		goal_area.add_child(goal_shape)
 		goal_area.body_entered.connect(_on_goal_entered.bind(z_side))
@@ -358,14 +376,14 @@ func _build_crowd() -> void:
 	for side in [-1.0, 1.0]:
 		for tier in range(5):
 			for seat in range(40):
-				var z: float = -FIELD_Z * 0.5 - 3.0 + float(seat) * (FIELD_Z + 6.0) / 39.0
-				positions.append(Vector3(side * (FIELD_X * 0.5 + 1.8 + tier * 0.42) - side * 0.38, 1.0 + tier * 0.72, z))
+				var z: float = -FIELD_Z * 0.5 - 5.0 + float(seat) * (FIELD_Z + 10.0) / 39.0
+				positions.append(Vector3(side * (FIELD_X * 0.5 + 2.6 + tier * 4.4), 1.25 + tier * 1.45, z))
 				colors.append(palette[randi() % palette.size()])
 	for end in [-1.0, 1.0]:
 		for tier in range(4):
 			for seat in range(28):
-				var x: float = -FIELD_X * 0.5 - 3.0 + float(seat) * (FIELD_X + 6.0) / 27.0
-				positions.append(Vector3(x, 1.0 + tier * 0.72, end * (FIELD_Z * 0.5 + 2.0 + tier * 0.55) - end * 0.38))
+				var x: float = -FIELD_X * 0.5 - 5.0 + float(seat) * (FIELD_X + 10.0) / 27.0
+				positions.append(Vector3(x, 1.25 + tier * 1.45, end * (FIELD_Z * 0.5 + 2.6 + tier * 4.4)))
 				colors.append(palette[randi() % palette.size()])
 	var crowd := MultiMesh.new()
 	crowd.transform_format = MultiMesh.TRANSFORM_3D
@@ -380,7 +398,7 @@ func _build_crowd() -> void:
 	add_child(crowd_instance)
 func _build_player() -> void:
 	player = CharacterBody3D.new()
-	player.position = Vector3(0, 0.15, 9)
+	player.position = Vector3(0, 0.15, 28)
 	add_child(player)
 	_make_human(player, Color(0.08, 0.32, 0.95), Color(0.04, 0.08, 0.22), Color(0.75, 0.52, 0.36))
 	var collision := CollisionShape3D.new()
@@ -392,7 +410,7 @@ func _build_player() -> void:
 	player.add_child(collision)
 
 func _build_opponents() -> void:
-	for spawn in [Vector3(-4, 0.15, -7), Vector3(4, 0.15, -10), Vector3(0, 0.15, -15)]:
+	for spawn in [Vector3(-12, 0.15, -20), Vector3(12, 0.15, -32), Vector3(0, 0.15, -43)]:
 		var rival := CharacterBody3D.new()
 		rival.position = spawn
 		add_child(rival)
@@ -408,7 +426,7 @@ func _build_opponents() -> void:
 
 func _build_ball() -> void:
 	ball = RigidBody3D.new()
-	ball.position = Vector3(0, 0.65, 6.5)
+	ball.position = Vector3(0, 0.65, 24)
 	ball.mass = 0.45
 	ball.linear_damp = 0.65
 	ball.angular_damp = 0.5
@@ -438,8 +456,8 @@ func _build_ball() -> void:
 	ball.add_child(collision)
 func _build_camera() -> void:
 	camera = Camera3D.new()
-	camera.position = Vector3(43.0, 25.0, 0.0)
-	camera.fov = 50.0
+	camera.position = Vector3(112.0, 88.0, 0.0)
+	camera.fov = 55.0
 	camera.current = true
 	add_child(camera)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
@@ -551,7 +569,7 @@ func _reset_ball() -> void:
 	ball.freeze = true
 	ball.linear_velocity = Vector3.ZERO
 	ball.angular_velocity = Vector3.ZERO
-	ball.global_position = Vector3(0, 0.65, 6.5)
+	ball.global_position = Vector3(0, 0.65, 24)
 	ball.freeze = false
 
 func _set_message(value: String) -> void:
