@@ -44,9 +44,15 @@ func _physics_process(delta: float) -> void:
 		message_time -= delta
 		if message_time <= 0.0:
 			_update_hud()
-	if is_instance_valid(camera) and is_instance_valid(player):
-		camera.position = camera.position.lerp(player.position + Vector3(0, 14, 17), delta * 3.5)
-		camera.look_at(player.position + Vector3(0, 0.5, -3), Vector3.UP)
+	if is_instance_valid(camera) and is_instance_valid(player) and is_instance_valid(ball):
+		# Broadcast-style sideline camera: elevated, looking across the pitch,
+		# never attached behind the controlled footballer.
+		var focus := (player.global_position + ball.global_position) * 0.5
+		focus.y = 0.0
+		focus.z = clampf(focus.z, -FIELD_Z * 0.5 + 5.0, FIELD_Z * 0.5 - 5.0)
+		var camera_position := focus + Vector3(43.0, 25.0, 0.0)
+		camera.position = camera.position.lerp(camera_position, delta * 1.8)
+		camera.look_at(focus + Vector3(0.0, 0.0, 0.0), Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
 
@@ -126,6 +132,17 @@ func _build_field() -> void:
 	spot.position = Vector3(0, 0.025, 0)
 	spot.material_override = _mat(white)
 	add_child(spot)
+	var grass := MeshInstance3D.new()
+	var grass_mesh := PlaneMesh.new()
+	grass_mesh.size = Vector2(FIELD_X - 0.04, FIELD_Z - 0.04)
+	grass.mesh = grass_mesh
+	grass.position = Vector3(0.0, -0.006, 0.0)
+	var grass_material := StandardMaterial3D.new()
+	grass_material.albedo_texture = _make_grass_texture()
+	grass_material.roughness = 1.0
+	grass_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	grass.material_override = grass_material
+	add_child(grass)
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 4.0
@@ -136,6 +153,17 @@ func _build_field() -> void:
 	ring.material_override = _mat(white)
 	add_child(ring)
 
+
+func _make_grass_texture() -> Texture2D:
+	# A generated high-resolution grass texture keeps the APK self-contained.
+	var image := Image.create(512, 1024, false, Image.FORMAT_RGBA8)
+	for y in range(1024):
+		for x in range(512):
+			var stripe := 1.0 if int(y / 128) % 2 == 0 else 0.88
+			var grain := float((x * 17 + y * 31 + (x * y) % 19) % 29) / 29.0
+			var green := (0.30 + grain * 0.10) * stripe
+			image.set_pixel(x, y, Color(0.035 + grain * 0.018, green, 0.075 + grain * 0.025, 1.0))
+	return ImageTexture.create_from_image(image)
 
 func _build_stadium() -> void:
 	# Stadium optimized for mobile: a small number of meshes instead of
