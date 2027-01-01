@@ -18,27 +18,16 @@ class VirtualJoystick extends Control:
 	var mouse_active := false
 	var knob_position := Vector2.ZERO
 	var radius := 68.0
-	func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		if event.pressed and event.position.x > get_viewport().get_visible_rect().size.x * 0.58:
-			kick_drag_start = event.position
-			kick_drag_active = true
-		elif not event.pressed and kick_drag_active:
-			kick_drag_vector = event.position - kick_drag_start
-			shot_power = clampf(1.0 + absf(kick_drag_vector.y) / 180.0, 1.0, 1.8)
-			kick_drag_active = false
-	elif event is InputEventScreenDrag and kick_drag_active:
-		kick_drag_vector = event.position - kick_drag_start
 
-func _ready() -> void:
+	func _ready() -> void:
 		custom_minimum_size = Vector2(176, 176)
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		knob_position = size * 0.5
 		queue_redraw()
+
 	func _event_local_position(point: Vector2) -> Vector2:
-		# Screen touch/drag coordinates are viewport coordinates. Convert them
-		# through the Control canvas transform before calculating the stick.
 		return get_global_transform_with_canvas().affine_inverse() * point
+
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
 			if event.pressed and not active:
@@ -58,6 +47,7 @@ func _ready() -> void:
 				_reset_stick()
 		elif event is InputEventMouseMotion and mouse_active:
 			_update_stick(get_local_mouse_position())
+
 	func _reset_stick() -> void:
 		active = false
 		active_touch_index = -1
@@ -66,6 +56,7 @@ func _ready() -> void:
 		knob_position = size * 0.5
 		vector_changed.emit(value)
 		queue_redraw()
+
 	func _update_stick(point: Vector2) -> void:
 		var offset := point - size * 0.5
 		if offset.length() > radius:
@@ -76,6 +67,7 @@ func _ready() -> void:
 		value = (offset / radius).limit_length(1.0)
 		vector_changed.emit(value)
 		queue_redraw()
+
 	func _draw() -> void:
 		var center := size * 0.5
 		draw_circle(center, radius + 7.0, Color(0.04, 0.06, 0.09, 0.55))
