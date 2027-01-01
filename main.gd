@@ -55,7 +55,7 @@ class VirtualJoystick extends Control:
 		var offset := point - size * 0.5
 		if offset.length() > radius:
 			offset = offset.normalized() * radius
-		if offset.length() < 3.5:
+		if offset.length() < 2.5:
 			offset = Vector2.ZERO
 		knob_position = size * 0.5 + offset
 		value = (offset / radius).limit_length(1.0)
@@ -114,9 +114,9 @@ func _physics_process(delta: float) -> void:
 		# Elevated sideline broadcast camera: eFootball-like lateral view.
 		var focus_z := lerpf(player.global_position.z, ball.global_position.z, 0.42)
 		var focus := Vector3(0.0, 1.0, focus_z)
-		var camera_position := Vector3(58.0, 29.0, focus_z + 4.0)
+		var camera_position := Vector3(54.0, 27.0, focus_z + 4.0)
 		camera.global_position = camera.global_position.lerp(camera_position, minf(delta * 3.0, 1.0))
-		camera.fov = 44.0
+		camera.fov = 46.0
 		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
@@ -468,7 +468,7 @@ func _make_human(parent: Node3D, shirt: Color, shorts: Color, skin: Color) -> vo
 		parent.add_child(eye)
 	# A visible shirt number on the player's back.
 	var number := Label3D.new()
-	number.text = "10"
+	number.text = "9"
 	number.font_size = 64
 	number.pixel_size = 0.004
 	number.position = Vector3(0, 1.43, -0.39)
@@ -517,7 +517,7 @@ func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.position = Vector3(0, 0.15, 28)
 	add_child(player)
-	_make_human(player, Color(0.08, 0.32, 0.95), Color(0.04, 0.08, 0.22), Color(0.75, 0.52, 0.36))
+	_make_human(player, Color(0.94, 0.95, 0.92), Color(0.035, 0.045, 0.065), Color(0.75, 0.52, 0.36))
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.42
