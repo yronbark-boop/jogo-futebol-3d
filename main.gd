@@ -55,7 +55,7 @@ class VirtualJoystick extends Control:
 		var offset := point - size * 0.5
 		if offset.length() > radius:
 			offset = offset.normalized() * radius
-		if offset.length() < 7.0:
+		if offset.length() < 3.5:
 			offset = Vector2.ZERO
 		knob_position = size * 0.5 + offset
 		value = (offset / radius).limit_length(1.0)
@@ -114,9 +114,9 @@ func _physics_process(delta: float) -> void:
 		# Elevated sideline broadcast camera: eFootball-like lateral view.
 		var focus_z := lerpf(player.global_position.z, ball.global_position.z, 0.42)
 		var focus := Vector3(0.0, 1.0, focus_z)
-		var camera_position := Vector3(82.0, 54.0, focus_z + 5.0)
-		camera.global_position = camera.global_position.lerp(camera_position, minf(delta * 2.4, 1.0))
-		camera.fov = 56.0
+		var camera_position := Vector3(58.0, 29.0, focus_z + 4.0)
+		camera.global_position = camera.global_position.lerp(camera_position, minf(delta * 3.0, 1.0))
+		camera.fov = 44.0
 		camera.look_at(focus, Vector3.UP)
 	if ball.position.y < -4.0:
 		_reset_ball()
@@ -558,8 +558,8 @@ func _build_ball() -> void:
 	ball.add_child(collision)
 func _build_camera() -> void:
 	camera = Camera3D.new()
-	camera.position = Vector3(76.0, 47.0, 0.0)
-	camera.fov = 52.0
+	camera.position = Vector3(58.0, 29.0, 0.0)
+	camera.fov = 44.0
 	camera.current = true
 	add_child(camera)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
@@ -618,9 +618,10 @@ func _move_player(delta: float) -> void:
 	if input_direction.length() < 0.1:
 		input_direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	input_direction = input_direction.limit_length(1.0)
-	# Screen-space joystick: up is negative Y, so advance toward negative world Z.
-	# Down is positive world Z; left/right stay aligned with pitch width.
-	var direction := Vector3(input_direction.x, 0.0, -input_direction.y).limit_length(1.0)
+	# Keep joystick directions aligned with the sideline broadcast camera:
+	# screen-right follows the pitch length (negative Z), screen-up moves
+	# across the pitch toward the far touchline (negative X).
+	var direction := Vector3(input_direction.y, 0.0, -input_direction.x).limit_length(1.0)
 	var target_velocity := direction * PLAYER_SPEED
 	player.velocity.x = move_toward(player.velocity.x, target_velocity.x, PLAYER_SPEED * 7.0 * delta)
 	player.velocity.z = move_toward(player.velocity.z, target_velocity.z, PLAYER_SPEED * 7.0 * delta)
