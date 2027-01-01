@@ -280,14 +280,14 @@ func _build_stadium() -> void:
 	# Bright continuous LED ribbons and structural ribs give the bowl depth.
 	for side in [-1.0, 1.0]:
 		for tier in range(4):
-			var fascia_x := side * (FIELD_X * 0.5 + 3.2 + float(tier) * 4.4)
+			var fascia_x: float = side * (FIELD_X * 0.5 + 3.2 + float(tier) * 4.4)
 			_box(self, Vector3(0.22, 0.24, FIELD_Z + 18.0 + float(tier) * 5.0), Vector3(fascia_x, 1.72 + float(tier) * 1.45, 0), Color(0.025, 0.38, 0.52))
 			for rib in range(9):
 				var rib_z := -FIELD_Z * 0.5 + float(rib) * FIELD_Z / 8.0
 				_box(self, Vector3(0.28, 0.5, 0.42), Vector3(fascia_x, 2.15 + float(tier) * 1.45, rib_z), Color(0.42, 0.48, 0.55))
 	for end in [-1.0, 1.0]:
 		for tier in range(4):
-			var fascia_z := end * (FIELD_Z * 0.5 + 3.2 + float(tier) * 4.4)
+			var fascia_z: float = end * (FIELD_Z * 0.5 + 3.2 + float(tier) * 4.4)
 			_box(self, Vector3(FIELD_X + 18.0 + float(tier) * 5.0, 0.24, 0.22), Vector3(0, 1.72 + float(tier) * 1.45, fascia_z), Color(0.025, 0.38, 0.52))
 	# Roof beams and corner pylons make the upper structure read as one venue.
 	for side in [-1.0, 1.0]:
