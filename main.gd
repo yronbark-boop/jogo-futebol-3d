@@ -118,9 +118,9 @@ func _build_field() -> void:
 	_box(self, Vector3(FIELD_X, 0.035, 0.12), Vector3(0, 0.0, FIELD_Z / 2.0), white)
 	# Penalty areas: 40.32 m wide and 16.5 m deep; goal areas: 18.32 x 5.5 m.
 	for end in [-1.0, 1.0]:
-		var goal_z := end * FIELD_Z * 0.5
-		var penalty_inner_z := goal_z - end * 16.5
-		var goal_inner_z := goal_z - end * 5.5
+		var goal_z: float = end * FIELD_Z * 0.5
+		var penalty_inner_z: float = goal_z - end * 16.5
+		var goal_inner_z: float = goal_z - end * 5.5
 		_box(self, Vector3(40.32, 0.035, 0.12), Vector3(0, 0.015, penalty_inner_z), white)
 		_box(self, Vector3(0.12, 0.035, 16.5), Vector3(-20.16, 0.015, goal_z - end * 8.25), white)
 		_box(self, Vector3(0.12, 0.035, 16.5), Vector3(20.16, 0.015, goal_z - end * 8.25), white)
